@@ -1,6 +1,6 @@
-# Reconstructing `V71.7-r7` Directly from Official Nikon Z8 `C3.11` (`Z_8_0311.bin`)
+# Reconstructing `V71.7-r17` Directly from Official Nikon Z8 `C3.11` (`Z_8_0311.bin`)
 
-`build.py` in this directory is a **single-machine, clean-room reconstruction entry point** for **`V71.7-r7`** (`v71r7-lut-preview`, internal `04.06.p0`, Bootguard Build ID `0x8394568f`).
+`build.py` in this directory is a **single-machine, clean-room reconstruction entry point** for **`V71.7-r17`** (`v71r7-lut-preview`, internal `04.06.p0`, Bootguard Build ID `0x03492697`).
 
 Starting **only** from the user's own official Nikon Z8 `C3.11` update file (`Z_8_0311.bin`, SHA-256 `d67413c2ede6b9ce8887175f20700bd9fbad2a973a4820968c45503d15d80d96`) plus the public `fenestra-z8` and `z8-qemu` repositories, it executes Stages 0 through 4 locally with **zero private intermediate `.main` images** and **zero remote SSH hosts**.
 
@@ -25,7 +25,7 @@ python3 research/z8-live/from-stock-v71r7/build.py \
 
 | Flag | Description |
 | :--- | :--- |
-| `--font <path>` | Explicit `.ttc`/`.ttf` font path for Stage 3 `FontCJK-ZhUI` (reproduces exact `V71.7-r7` hashes when using `msyh.ttc`). |
+| `--font <path>` | Explicit `.ttc`/`.ttf` font path for Stage 3 `FontCJK-ZhUI` (reproduces exact `V71.7-r17` hashes when using `msyh.ttc`). |
 | `--skip-fontzh` | Skip Stage 3 `FontCJK-ZhUI` (no `fonttools` or CJK font required; produces English UI image). |
 | `--no-xm6` | Skip the EXPEED 7 CEVA-XM6 DSP overlay for a **100% `clang`-only** build (all HDF & Grain paths run cleanly on ARM NEON). |
 | `--main-only` | Emit `main.main` only (for `z8-qemu` testing) and skip `Z_8_0406.bin` update container packing. |
@@ -39,8 +39,10 @@ Zero Nikon firmware bytes, zero Nikon keys, and zero `ZF_GRAIN.BIN` tables are i
 - `assets/nfp_v050/` — GPL-3.0-only relocated patch bundle for upstream `NikonFirmwarePatch v0.5.1` (`25fefa1`), accompanied by its reproducible builder `build_nfp_v050_bundle.py`.
 - `assets/xm6_elf0/coexist_nikondma/` — 100% self-authored CEVA-XM6 Core 0 DSP kernels (corresponding C source in `../build-tools/livediag/feat-onemov/v71r7-lut-preview/work/xm6_coexist_src/`). Pre-compiled with CEVA-ToolBox V18.0.3 because no open-source CEVA-XM6 compiler exists; omit anytime via `--no-xm6`.
 
-## Pinned `V71.7-r7` Reference SHA-256 Hashes (Full Build with `msyh.ttc` + XM6)
+## Pinned `V71.7-r17` Reference SHA-256 Hashes (Full Build with `msyh.ttc` + XM6)
 
-- **Stage 0 (`stage0-base.main`)**: `ffed106403d0e7367a045b3ad3b99512b17f8cb1bffd010398c4fa2df823f398`
-- **Final `main.main`**: `362ee2a5491859a762b35ed8459cf22c212ae5babb38915daa15e3b801533c8a` (`build_id 0x8394568f`)
-- **Final `Z_8_0406.bin`**: `eca451be7160945c098e2641f9daf11b9c6755aa4b8ab5c30bdcdd228a8ecfe4`
+- **Stage 0 (`stage0-base.main`)**: `1f093eddb1a0a9863ca5282552e997840bace1ad6e64aedd0862405a5322af0e`
+- **Stage 1 (`stage1.main`)**: `a5e2fca1ae97cf5a3fbcc127998ef68ec73716b0751b7988c2cac7c3b50e6e92`
+- **Stage 2 (`stage2.main`)**: `9ec233aa1c92c4e872aa272ac5453dedc6f8750dfb8a19a9a62b9b105d483fa1`
+- **Final `main.main`**: `9be010efd0c1db2026857287717d5586577c23e5809f7c37c53ca949a562678b` (`build_id 0x03492697`)
+- **Final `Z_8_0406.bin`**: `e9f84e16b3778e806f2b8f6a376ad0e876cbfce5ca02565a58c6273ca426e27a`

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Standalone from-stock builder for Nikon Z8 C3.11 V71.7-r7 (v71r7-lut-preview).
+"""Standalone from-stock builder for Nikon Z8 C3.11 V71.7-r17 (v71r7-lut-preview).
 
-Reconstructs the complete V71.7-r7 firmware (`main.main` and `Z_8_0406.bin`) on a
+Reconstructs the complete V71.7-r17 firmware (`main.main` and `Z_8_0406.bin`) on a
 single Linux/WSL machine starting ONLY from the user's official Nikon Z8 C3.11
 stock firmware (`Z_8_0311.bin`) and the public `fenestra-z8` + `z8-qemu` source
 repositories. Zero private intermediate `.main` images and zero remote SSH hosts
@@ -57,9 +57,9 @@ STOCK_MAIN_SHA = '2b43a31c9de838f84b12416de4348a7004e65be07f853ec56ec2b10f3a8e38
 CORE_CODE_SHA = 'bc01ea90f042e036d2894879156c33f80873e8ad472295ebfe89dc9275c642a6'
 RUNTIME_ID = 'a45bb382924140bcc2c3655e777ae1138927c51a09f25ffdef618fb5766b7577'
 EXPECTED_SEED_SHA = '50f2a5b22217710c6f35faf1e4639ef675f2738184525be0190f36bcc42cb36b'
-EXPECTED_STAGE0_SHA = 'ffed106403d0e7367a045b3ad3b99512b17f8cb1bffd010398c4fa2df823f398'
-EXPECTED_R7_MAIN_SHA = '362ee2a5491859a762b35ed8459cf22c212ae5babb38915daa15e3b801533c8a'
-EXPECTED_R7_PKG_SHA = 'eca451be7160945c098e2641f9daf11b9c6755aa4b8ab5c30bdcdd228a8ecfe4'
+EXPECTED_STAGE0_SHA = '1f093eddb1a0a9863ca5282552e997840bace1ad6e64aedd0862405a5322af0e'
+EXPECTED_R17_MAIN_SHA = '9be010efd0c1db2026857287717d5586577c23e5809f7c37c53ca949a562678b'
+EXPECTED_R17_PKG_SHA = 'e9f84e16b3778e806f2b8f6a376ad0e876cbfce5ca02565a58c6273ca426e27a'
 
 DEPENDENCIES = {
     'r1': ('v0.3.0-r1', 1022549,
@@ -702,13 +702,13 @@ _start:
     s0_sha = sha(bytes(img))
     print(f'  [Stage 0 DONE] stage0-base.main SHA-256 = {s0_sha} (build_id={bid:#010x})', flush=True)
     if not no_xm6 and s0_sha == EXPECTED_STAGE0_SHA:
-        print('  [EXACT MATCH] stage0-base.main matches pinned V71.7-r7 Stage 0 byte-for-byte!', flush=True)
+        print('  [EXACT MATCH] stage0-base.main matches pinned V71.7-r17 Stage 0 byte-for-byte!', flush=True)
     return stage0_path, seed_manifest_path, stock_path
 
 
 def build_stage1(stage0_path: Path, seed_manifest_path: Path, out: Path, live_clang: str) -> tuple[Path, Path, Path]:
-    """Compile all 54 V71.7-r7 EL1 units locally and patch stage0-base.main -> stage1.main."""
-    print('=== [Stage 1] Compiling 54 V71.7-r7 EL1 units (49 scalar + 5 NEON) ===', flush=True)
+    """Compile all 54 V71.7-r17 EL1 units locally and patch stage0-base.main -> stage1.main."""
+    print('=== [Stage 1] Compiling 54 V71.7-r17 EL1 units (49 scalar + 5 NEON) ===', flush=True)
     s1 = out / 'stage1'
     obj = s1 / 'objects'
     obj.mkdir(parents=True, exist_ok=True)
@@ -1073,7 +1073,7 @@ def main() -> None:
     parser.add_argument('--qemu-root', type=Path, default=REPO.parent / 'z8-qemu', help='Path to companion z8-qemu repository')
     parser.add_argument('--output-dir', type=Path, required=True, help='Output directory (must not exist or be empty)')
     parser.add_argument('--core-clang', default='clang-18', help='Clang 18 binary for Fenestra Core')
-    parser.add_argument('--live-clang', default='clang-21', help='Clang 21 binary for V71.7-r7 payload')
+    parser.add_argument('--live-clang', default='clang-21', help='Clang 21 binary for V71.7-r17 payload')
     parser.add_argument('--llvm-bin', type=Path, help='Directory containing LLVM 21 ld.lld / llvm-objcopy / llvm-nm')
     parser.add_argument('--font', type=Path, help='CJK TrueType font (.ttc/.ttf) for Stage 3 FontCJK-ZhUI')
     parser.add_argument('--skip-fontzh', action='store_true', help='Skip Stage 3 FontCJK-ZhUI (English UI only)')
@@ -1189,8 +1189,8 @@ def main() -> None:
         'stage2_sha256': s2_sha,
         'main_sha256': final_main_sha,
         'package_sha256': pkg_sha,
-        'exact_match_v71r7r7_main': final_main_sha == EXPECTED_R7_MAIN_SHA,
-        'exact_match_v71r7r7_package': pkg_sha == EXPECTED_R7_PKG_SHA,
+        'exact_match_v71r7r17_main': final_main_sha == EXPECTED_R17_MAIN_SHA,
+        'exact_match_v71r7r17_package': pkg_sha == EXPECTED_R17_PKG_SHA,
     }
     (out / 'reconstruction-v71r7.json').write_text(json.dumps(receipt, indent=2) + '\n')
     print(json.dumps(receipt, indent=2), flush=True)

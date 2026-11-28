@@ -6,59 +6,59 @@
   "v71r4_pbprcmxm_checks": 9,
   "v71r5_hangfix_pbbounce_ev7_checks": 13,
   "checks": 47,
-  "main_sha256": "362ee2a5491859a762b35ed8459cf22c212ae5babb38915daa15e3b801533c8a",
+  "main_sha256": "9be010efd0c1db2026857287717d5586577c23e5809f7c37c53ca949a562678b",
   "hooks_verified": {
     "0x40f7a4bc": [
       "BL",
-      "0x401fd694"
+      "0x401fd5e4"
     ],
     "0x40f7679c": [
       "BL",
-      "0x401fd694"
+      "0x401fd5e4"
     ],
     "0x40711da4": [
       "BL",
-      "0x401fd7f4"
+      "0x401fd788"
     ],
     "0x40cb0f34": [
       "B",
-      "0x401e6c38"
+      "0x401e7164"
     ],
     "0x407c5ed8": [
       "BL",
-      "0x401fd694"
+      "0x401fd5e4"
     ],
     "0x407c5f60": [
       "BL",
-      "0x401fd694"
+      "0x401fd5e4"
     ],
     "0x40f81680": [
       "BL",
-      "0x401e2694"
+      "0x401e2834"
     ],
     "0x40712808": [
       "B",
-      "0x401fd694"
+      "0x401fd5e4"
     ],
     "0x42ac31b8": [
       "PTR64",
-      "0x401e26e4"
+      "0x401e2870"
     ],
     "0x40d60ec8": [
       "B",
-      "0x401eb0f8"
+      "0x401ec5e0"
     ]
   },
   "v70_symbols_verified": {
-    "live_encoder_preempt": "0x401eec48",
-    "live_encoder_dispose": "0x401edda0",
-    "live_encoder_retained": "0x401edb68",
-    "w5_drain_inflight_locked": "0x409d51c8"
+    "live_encoder_preempt": "0x401efe20",
+    "live_encoder_dispose": "0x401eef78",
+    "live_encoder_retained": "0x401eed40",
+    "w5_drain_inflight_locked": "0x409d599c"
   },
   "v71r5_symbols_verified": {
-    "live_subpool_carve_wrap": "0x401e2694",
-    "live_pb_arbiter_exit_wrap": "0x401e26e4",
-    "live_ui_system_dispatch": "0x401eb0f8"
+    "live_subpool_carve_wrap": "0x401e2834",
+    "live_pb_arbiter_exit_wrap": "0x401e2870",
+    "live_ui_system_dispatch": "0x401ec5e0"
   },
   "cases": [
     {
@@ -207,9 +207,9 @@
       "detail": "cur_sub=1 skips"
     },
     {
-      "name": "v71r4_pbprcmxm_cmd46_0x407c5ed8_skip_when_BE_LV_nonzero",
+      "name": "v71r4_pbprcmxm_cmd46_0x407c5ed8_r17_fires_even_when_BE_LV_nonzero",
       "passed": true,
-      "detail": "BE_LV=2 skips"
+      "detail": "r17 subflag 0->1 fires unconditionally on BE_LV=2"
     },
     {
       "name": "v71r4_pbprcmxm_cmd46_0x407c5ed8_skip_when_req_sub_zero",
@@ -244,7 +244,7 @@
     {
       "name": "v71r5_layer1c_0x40f81680_skip_guards_all3",
       "passed": true,
-      "detail": "[('cur_layout_nz', True), ('cur_sub_nz', True), ('be_lv_nz', True)]"
+      "detail": "[('cur_layout_nz', True), ('cur_sub_nz', True), ('be_lv_nz_r17_fires', True)]"
     },
     {
       "name": "v71r5_layer1d_0x40712808_tail_layout_restore_on_off_skip",
@@ -274,20 +274,20 @@
     {
       "name": "v71r5_a1_ev7_non_usb_parks_flag_and_bypasses_core_stop_all",
       "passed": true,
-      "detail": "rc=0x770007 flag_req=2 standby_kept=1"
+      "detail": "rc=0x770007 flag_req=2 c64=1 standby_kept=1"
     },
     {
-      "name": "v71r5_a1_ev8_cancel_restores_flag_keeps_plugins_live",
+      "name": "v71r5_a1_ev8_cancel_r17_zero_io_noop_keeps_plugins_live",
       "passed": true,
-      "detail": "rc=0x880008 flag_restores=1"
+      "detail": "rc=0x880008 flag_req=2"
     },
     {
-      "name": "v71r5_a1_ev15_late_cancel_restores_flag_keeps_live",
+      "name": "v71r5_a1_ev15_late_cancel_r17_schedules_async_restore_and_c64",
       "passed": true,
-      "detail": "rc=0x88000f flag_restore_acked=2"
+      "detail": "rc=0x88000f flag_req=3 c64_restores=[4097, 4098]"
     },
     {
-      "name": "v71r5_a1_ev14_restores_c64_proxy_without_latching_shutdown",
+      "name": "v71r5_a1_ev14_no_duplicate_c64_proxy_and_no_shutdown",
       "passed": true,
       "detail": "rc=0x88000e c64_restore_calls=1"
     },

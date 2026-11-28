@@ -1,0 +1,260 @@
+{
+  "suite": "v71r7_r17_fixes_arm64_final_main",
+  "passed": true,
+  "main_sha256": "9be010efd0c1db2026857287717d5586577c23e5809f7c37c53ca949a562678b",
+  "payload_elf_sha256": "96fd53181b26b4e942ddb839d64d197fe5e64df42750951a76107246681a19e3",
+  "pb_elf_sha256": "bd109a707d6ca737eb5102885226bbcbdb8956b49aa3d5f2eb74873f1c95cce6",
+  "executed_directly_from_final_main": true,
+  "abi_x19_x29_sp_verified_every_call": true,
+  "checks_passed": 36,
+  "checks_total": 36,
+  "checks_by_group": {
+    "A_r16_regression": 7,
+    "B_issue1_standby_wake": 8,
+    "C_issue2_pool_switch": 6,
+    "D_issue3_live_tickets_and_ready": 15
+  },
+  "symbols_verified": {
+    "pb_output_initialize_global": "0x4019aff0",
+    "pb_output_valid": "0x4019af04",
+    "pb_system_notify": "0x40197f94",
+    "filmsim_wysiwyg_is_still_capturing": "0x409c8018",
+    "z8_nfsp_class24_busy": "0x409cc4e0",
+    "z8_nfsp_cancel_pool": "0x409cc4d8",
+    "z8_nfsp_reclaim_cancelled": "0x409cbe9c",
+    "z8_nfsp_engine_begin_ex": "0x409cc784",
+    "v71r7_lut_apply_still_nv16_oop": "0x409deaac",
+    "v71r7_lut_apply_still_nv16": "0x409def44",
+    "v71r7_layer0_pool_suspend": "0x409e209c",
+    "filmsim_runtime_pool_suspend": "0x409c3bc4",
+    "v71r7_power_sync_hook_c": "0x409e257c",
+    "live_runtime_power_off_sync": "0x401fd7c0",
+    "live_runtime_standby_resume": "0x401fd98c",
+    "live_ui_system_dispatch": "0x401ec5e0",
+    "flag_step": "0x401e6794",
+    "live_status": "0x401e2174",
+    "live_press_notify": "0x401e2544",
+    "live_press_notify_cont": "0x401e266c",
+    "ticket_lock": "0x401e3fe8",
+    "live_closed_notify": "0x401e41d4",
+    "live_try_encode": "0x401e42a0"
+  },
+  "details": [
+    {
+      "group": "A_r16_regression",
+      "name": "pb_output_trampoline_0x401a38c8_exact",
+      "passed": true,
+      "detail": "0x401a38c8 -> B 0x4019aff0"
+    },
+    {
+      "group": "A_r16_regression",
+      "name": "pb_output_id0_bidirectional_lcd_evf",
+      "passed": true,
+      "detail": "rc=(0,0) valid=(1,1) tuple=(1, 4, 4)"
+    },
+    {
+      "group": "A_r16_regression",
+      "name": "pb_output_nonempty_list_fx_busy",
+      "passed": true,
+      "detail": "rc=5"
+    },
+    {
+      "group": "A_r16_regression",
+      "name": "pb_output_foreign_noop_and_bad_draw48_cap",
+      "passed": true,
+      "detail": "rc_for=0 rc_bad=3"
+    },
+    {
+      "group": "A_r16_regression",
+      "name": "filmsim_wysiwyg_is_still_capturing_single0_double1_oom1",
+      "passed": true,
+      "detail": "single=0 double=1 oom=1"
+    },
+    {
+      "group": "A_r16_regression",
+      "name": "ticket_lock_ttas_acquire_and_30us_timeout",
+      "passed": true,
+      "detail": "acq=(1,y=4) to=(0,y=6)"
+    },
+    {
+      "group": "A_r16_regression",
+      "name": "live_closed_notify_and_1500ms_fallback",
+      "passed": true,
+      "detail": "stamped=50000000 open=0 logs=[(18, 5261646, 1)]"
+    },
+    {
+      "group": "B_issue1_standby_wake",
+      "name": "power_sync_hook_c_10_3_calls_all3_before_stock",
+      "passed": true,
+      "detail": "order=['live_runtime_power_off_sync', 'filmsim_runtime_pool_suspend', 'v71r7_layer0_power_off_sync', 'stock_0x40d60e94(10,3)']"
+    },
+    {
+      "group": "B_issue1_standby_wake",
+      "name": "live_runtime_power_off_sync_pauses_and_waits_for_quiet",
+      "passed": true,
+      "detail": "r_sp=1 u_sp=1 dly=3"
+    },
+    {
+      "group": "B_issue1_standby_wake",
+      "name": "sys_dispatch_ev7_power_off_sync_c64_save_swap_and_trampoline",
+      "passed": true,
+      "detail": "rc=0x770007 kept=1 c64=1"
+    },
+    {
+      "group": "B_issue1_standby_wake",
+      "name": "sys_dispatch_ev8_zero_io_keeps_standby_pause",
+      "passed": true,
+      "detail": "r_sp=1 flag_req=2"
+    },
+    {
+      "group": "B_issue1_standby_wake",
+      "name": "sys_dispatch_ev14_no_0x401a6908_call",
+      "passed": true,
+      "detail": "c64_proxy_calls=1"
+    },
+    {
+      "group": "B_issue1_standby_wake",
+      "name": "sys_dispatch_ev15_standby_resume_async_flag_and_c64_restore",
+      "passed": true,
+      "detail": "flag_req=3 c64_pcs=[4101]"
+    },
+    {
+      "group": "B_issue1_standby_wake",
+      "name": "flag_step_10s_timer_gates_on_usb_and_standby_pause",
+      "passed": true,
+      "detail": "usb0=[] paused=[] restored=['create_exclusive', 'write', 'close']"
+    },
+    {
+      "group": "B_issue1_standby_wake",
+      "name": "pb_system_notify_ev7_ev8_ev15_standby_pause",
+      "passed": true,
+      "detail": "ev7=(sp=1,sd=0) ev8_sp=1 ev15_sp=0"
+    },
+    {
+      "group": "C_issue2_pool_switch",
+      "name": "z8_nfsp_class24_busy_tristate",
+      "passed": true,
+      "detail": "quar_blk=2 quar_0=0 proc=1 ready=1"
+    },
+    {
+      "group": "C_issue2_pool_switch",
+      "name": "cancel_pool_rejects_jobs2_6_and_reclaims_committed_ready",
+      "passed": true,
+      "detail": "cancel=2 eng_rc=0 released=['0xcafe0002', '0xcafe0001'] busy_after=0"
+    },
+    {
+      "group": "C_issue2_pool_switch",
+      "name": "reclaim_cancelled_quarantine_respects_can_free_quar",
+      "passed": true,
+      "detail": "can0=(blks=2,rel=[]) can1=(blks=0,rel=['0xcafe0002', '0xcafe0001'],busy=0)"
+    },
+    {
+      "group": "C_issue2_pool_switch",
+      "name": "nv16_oop_and_inplace_suspend_minus1_and_undrained_minus2",
+      "passed": true,
+      "detail": "susp=(oop=-1,ip=-1) undrained=(oop=-2,ip=-2)"
+    },
+    {
+      "group": "C_issue2_pool_switch",
+      "name": "v71r7_layer0_pool_suspend_tristate_0_1_2",
+      "passed": true,
+      "detail": "drained=0 busy=1 quar=2"
+    },
+    {
+      "group": "C_issue2_pool_switch",
+      "name": "filmsim_runtime_pool_suspend_0_and_exact_residual_bitmasks",
+      "passed": true,
+      "detail": "drained=0x0 quar_l0busy=0x12 held_arena_extws_l0quar=0x2d"
+    },
+    {
+      "group": "D_issue3_live_tickets_and_ready",
+      "name": "legacy_missing_CLOSE_15s_timeout",
+      "passed": true,
+      "detail": "pre_ok=True job=4 open=0 st_post=0xb01 logs=[(18, 21583, 0)]"
+    },
+    {
+      "group": "D_issue3_live_tickets_and_ready",
+      "name": "legacy_closed_zero_size_4s_timeout",
+      "passed": true,
+      "detail": "pre_ok=True job=4 open=0 st_post=0xb01 logs=[(18, 21583, 0)]"
+    },
+    {
+      "group": "D_issue3_live_tickets_and_ready",
+      "name": "cont_missing_CLOSE_no_domino_kill",
+      "passed": true,
+      "detail": "j1_ok=True t2_open=0 j2_logs=[(18, 5261646, 2)]"
+    },
+    {
+      "group": "D_issue3_live_tickets_and_ready",
+      "name": "cont_late_close_11_5s_grace_not_killed_accepted_at_13s",
+      "passed": true,
+      "detail": "survived_12_1s=True t1_open=0 logs=[(18, 5261646, 5)]"
+    },
+    {
+      "group": "D_issue3_live_tickets_and_ready",
+      "name": "live_status_healthy_baseline_admits_press",
+      "passed": true,
+      "detail": "st=0xc03 press_tail=1"
+    },
+    {
+      "group": "D_issue3_live_tickets_and_ready",
+      "name": "live_status_matches_admission_ring_warm_0",
+      "passed": true,
+      "detail": "st=0xb01 prog=11 ign=1 ptail=0 mbox=0"
+    },
+    {
+      "group": "D_issue3_live_tickets_and_ready",
+      "name": "live_status_matches_admission_crumb_pad_1",
+      "passed": true,
+      "detail": "st=0x1 prog=0 ign=1 ptail=0 mbox=0"
+    },
+    {
+      "group": "D_issue3_live_tickets_and_ready",
+      "name": "live_status_matches_admission_crumb_pad_2",
+      "passed": true,
+      "detail": "st=0x1 prog=0 ign=1 ptail=0 mbox=0"
+    },
+    {
+      "group": "D_issue3_live_tickets_and_ready",
+      "name": "live_status_matches_admission_crumb_pad_3",
+      "passed": true,
+      "detail": "st=0x1 prog=0 ign=1 ptail=0 mbox=0"
+    },
+    {
+      "group": "D_issue3_live_tickets_and_ready",
+      "name": "live_status_matches_admission_standby_pause_1",
+      "passed": true,
+      "detail": "st=0x1 prog=0 ign=1 ptail=0 mbox=0"
+    },
+    {
+      "group": "D_issue3_live_tickets_and_ready",
+      "name": "live_status_matches_admission_power_abort_1",
+      "passed": true,
+      "detail": "st=0x1 prog=0 ign=1 ptail=0 mbox=0"
+    },
+    {
+      "group": "D_issue3_live_tickets_and_ready",
+      "name": "live_status_matches_admission_runtime_mode_1",
+      "passed": true,
+      "detail": "st=0xb01 prog=11 ign=1 ptail=0 mbox=0"
+    },
+    {
+      "group": "D_issue3_live_tickets_and_ready",
+      "name": "live_status_matches_admission_headroom_lt_3_5M",
+      "passed": true,
+      "detail": "st=0xb01 prog=11 ign=1 ptail=0 mbox=0"
+    },
+    {
+      "group": "D_issue3_live_tickets_and_ready",
+      "name": "live_status_matches_admission_slot_headroom_lt_60",
+      "passed": true,
+      "detail": "st=0xb01 prog=11 ign=1 ptail=0 mbox=0"
+    },
+    {
+      "group": "D_issue3_live_tickets_and_ready",
+      "name": "live_status_matches_admission_all_4_jobs_full",
+      "passed": true,
+      "detail": "st=0xb05 prog=11 ign=1 ptail=0 mbox=0"
+    }
+  ]
+}

@@ -1,0 +1,103 @@
+{
+  "passed": true,
+  "main_sha256": "4fcaf5a614e7ecfc55f8d2d7fe11fcbecca9eda37459cac41379655f59e4dd9f",
+  "build_id": "0xb14bfeb3",
+  "functions_scanned": 1173,
+  "q_spills": 0,
+  "d_spills_total": 140,
+  "spills": [],
+  "spotlight_neon_functions": {
+    "z8_zf_grain_live_apply_tile_y_rows_clean_tee": {
+      "section": ".filmsim",
+      "va": "0x409c0318",
+      "size": 1052,
+      "insns": 263,
+      "q_spills": 0,
+      "d_spills": 0,
+      "fmov": 1,
+      "umov": 0,
+      "smov": 0
+    },
+    "v71r7_copy_plane_smp": {
+      "section": ".v71r7_lut_core",
+      "va": "0x409df830",
+      "size": 372,
+      "insns": 93,
+      "q_spills": 0,
+      "d_spills": 0,
+      "fmov": 0,
+      "umov": 0,
+      "smov": 0
+    },
+    "layer0_grade_nv12_planes_neon": {
+      "section": ".v71r7_lut_core",
+      "va": "0x409dfe94",
+      "size": 496,
+      "insns": 124,
+      "q_spills": 0,
+      "d_spills": 0,
+      "fmov": 0,
+      "umov": 0,
+      "smov": 0
+    },
+    "grade_nv12_pair_direct_neon": {
+      "section": ".v71r7_lut_core",
+      "va": "0x409e0084",
+      "size": 344,
+      "insns": 86,
+      "q_spills": 0,
+      "d_spills": 0,
+      "fmov": 0,
+      "umov": 0,
+      "smov": 0
+    },
+    "layer0_copy_plane_neon": {
+      "section": ".v71r7_lut_core",
+      "va": "0x409e01dc",
+      "size": 408,
+      "insns": 102,
+      "q_spills": 0,
+      "d_spills": 0,
+      "fmov": 0,
+      "umov": 0,
+      "smov": 0
+    }
+  },
+  "by_section": {
+    ".text": {
+      "functions": 306,
+      "insns": 24640,
+      "q_spills": 0
+    },
+    ".live_extra": {
+      "functions": 10,
+      "insns": 572,
+      "q_spills": 0
+    },
+    ".filmsim": {
+      "functions": 338,
+      "insns": 39819,
+      "q_spills": 0
+    },
+    ".v71r7_lut_menu": {
+      "functions": 204,
+      "insns": 11845,
+      "q_spills": 0
+    },
+    ".live_shutter": {
+      "functions": 23,
+      "insns": 966,
+      "q_spills": 0
+    },
+    ".v71r7_lut_core": {
+      "functions": 288,
+      "insns": 16117,
+      "q_spills": 0
+    },
+    ".stage3_overlay": {
+      "functions": 4,
+      "insns": 307,
+      "q_spills": 0
+    }
+  }
+}

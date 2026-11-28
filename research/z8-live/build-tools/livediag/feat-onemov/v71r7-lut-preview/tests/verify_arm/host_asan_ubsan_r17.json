@@ -1,0 +1,84 @@
+{
+  "schema": "v71.7r17.host-asan-ubsan-receipt/v1",
+  "passed": true,
+  "main_sha256": "9be010efd0c1db2026857287717d5586577c23e5809f7c37c53ca949a562678b",
+  "build_id": "0x3492697",
+  "total_duration_s": 31.16,
+  "suite_counts": {
+    "lut_core": 11,
+    "layer0": 21,
+    "xm6_bridge_neon_and_scalar": 15,
+    "photo_menu": 6,
+    "continuous_m2a": 13,
+    "pb_global_output": 6
+  },
+  "suites": {
+    "lut_core_11": {
+      "passed": true,
+      "duration_s": 31.15,
+      "tail": [
+        "z8_native_photo_platform.c.o        2984     112      0      0       0",
+        "z8_xm6_bridge.c.o                  17908     127      0      0       0",
+        "------------------------------------------------------------------------",
+        "lut_core total (Bank 1 RX+RO)      27544    1407      0      0   (NEON kernels only)",
+        "Total lut_core RX+RO = 28951 B (28.27 KiB) vs 68 KiB Bank 1 budget",
+        "=== ALL V71.7 LUT CORE & XM6 HARDENING TESTS + EL1 AUDITS PASSED ==="
+      ]
+    },
+    "layer0_21": {
+      "passed": true,
+      "duration_s": 25.42,
+      "tail": [
+        "  photo_workspace.o    .text=  2880 B  .rodata=   0 B  writable=0 B  COMMON=0  FP/SIMD=0",
+        "  layer0_provider.o    .text= 34404 B  .rodata= 276 B  writable=0 B  COMMON=0  FP/SIMD=0",
+        "  lut_hooks.o          .text=    64 B  .rodata=   0 B  writable=0 B  COMMON=0  FP/SIMD=0",
+        "  TOTAL                .text= 37348 B  .rodata= 276 B  RX+RO=37624 B (36.74 KiB)",
+        "  External imports (13): filmsim_runtime_pool_suspend, live_runtime_power_off_sync, memcpy, memset, v71r7_copy_plane_smp, v71r7_flight_record, v71r7_heartbeat_enter, v71r7_heartbeat_idle, v71r7_heartbeat_progress, v71r7_lut_apply_nv12_rows, v71r7_lut_build_direct_4mib_rows, v71r7_lut_is_active, v71r7_neon_sentinel_is_allowed",
+        "ALL AArch64 ELF AUDITS PASSED (0 .data/.bss, 0 COMMON, 0 FP/SIMD)!"
+      ]
+    },
+    "xm6_bridge_15_neon_scalar": {
+      "passed": true,
+      "duration_s": 25.62,
+      "tail": [
+        "[Test (n)] V71.7-r13: EVF dly_tsk(0) fast-poll, LBUF Tee civac skip/re-dirty, exact 29.97 Hz lock...",
+        "  PASS (n)",
+        "[Test (o)] V71.7-r17 pool_suspended XM6 gate/350ms cancel, release_ext_ws 0/1, reap free-before-quar, cancel_pool & tri-state busy...",
+        "  PASS (o)",
+        "=== ALL 15 XM6 BRIDGE + V71.7-r17 TEST GROUPS (a..o) PASSED (0-DIFF, ASan+UBSan CLEAN) ===",
+        "=== ALL XM6 BRIDGE HOST ACCEPTANCE TESTS PASSED (NEON + SCALAR) ==="
+      ]
+    },
+    "photo_menu_6": {
+      "passed": true,
+      "duration_s": 2.94,
+      "tail": [
+        "  [OK] photo_ui.c                 .text= 6080 B  .rodata= 5736 B  writable=0 B  COMMON=0  fp/simd=0",
+        "  [OK] photo_worker.c             .text=12832 B  .rodata=   71 B  writable=0 B  COMMON=0  fp/simd=0",
+        "  [OK] photo_menu_ro_tables.c     .text=    0 B  .rodata= 7824 B  writable=0 B  COMMON=0  fp/simd=0",
+        "  [OK] Bank 2 total RX+RO: 38378 B (.text=24660 B + .rodata=13718 B), headroom=23062 B",
+        "  [OK] External imports (26): memcmp, memcpy, memset, v71r7_flight_init, v71r7_flight_record, v71r7_heartbeat_enter, v71r7_heartbeat_idle, v71r7_layer0_cache_invalidate_before_swap, v71r7_layer0_init, v71r7_layer0_metrics_ptr, v71r7_layer0_notify_lut_changed, v71r7_layer0_pool_resume, v71r7_layer0_pool_suspend, v71r7_layer0_worker_step, v71r7_layer0_workspace_allocated, v71r7_lut_clear_active, v71r7_lut_get_active_path, v71r7_lut_is_active, v71r7_lut_runtime_get_stats, v71r7_lut_stream_abort, v71r7_lut_stream_begin, v71r7_lut_stream_commit, v71r7_lut_stream_feed, v71r7_neon_sentinel_is_allowed, v71r7_smp_online_helpers, v71r7_watchdog_poll",
+        "=== ALL V71.7 PHOTO MENU VERIFICATION GATES PASSED ==="
+      ]
+    },
+    "continuous_m2a_13": {
+      "passed": true,
+      "duration_s": 5.58,
+      "tail": [
+        "PASS [11a] True 2-granule Tier-3 (<=22,904,832 B, req=21117800 B, margin=1787032 B, alloc_retry=0): 3.2 s clip + valid NCDT JPEGs + forced-Legacy 2g fallback",
+        "PASS [11b] Graceful mid-burst runtime_mode=1 hot-switch: 2 overlapping M2A shots drained & muxed -> seamless switch -> Shot #3 muxed in Legacy",
+        "PASS [11c] HangFix immediate abort preserved (!eligible & crumb_pad==2 abort immediately without waiting for post-roll)",
+        "PASS [12] V71.7-r16 HUD busy lifecycle (live_cont_has_work across idle -> press_q -> POST_ROLL -> READY_TO_MUX -> MUXING -> FREE, continuous 2-shot overlap)",
+        "PASS [13] V71.7-r17 live_cont_can_accept() (all 8 blocking gates) + cfr_reset() & LA_FAILED clear ring_warm=0 + standby_pause ABI",
+        "ALL 13 MODEL 2A ASAN+UBSAN SUITES PASSED!"
+      ]
+    },
+    "pb_global_output_6": {
+      "passed": true,
+      "duration_s": 0.81,
+      "tail": [
+        "PASS [pb_global_output] 6/6 bidirectional LCD<->EVF id==0 rebind + safety guards"
+      ]
+    }
+  }
+}

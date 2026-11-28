@@ -2,8 +2,8 @@
   "suite": "v71r7_lut_preview_arm64_unicorn_final_main",
   "version": "v71r7-lut-preview",
   "passed": true,
-  "main_sha256": "362ee2a5491859a762b35ed8459cf22c212ae5babb38915daa15e3b801533c8a",
-  "payload_elf_sha256": "65e0dba7f520a915228d0df2b0735420997f96e2e47bc65c7f06c28747d91816",
+  "main_sha256": "9be010efd0c1db2026857287717d5586577c23e5809f7c37c53ca949a562678b",
+  "payload_elf_sha256": "96fd53181b26b4e942ddb839d64d197fe5e64df42750951a76107246681a19e3",
   "cpacr_el1_zero_fp_enforced_all_calls": true,
   "abi_x19_x29_sp_verified_every_call": true,
   "checks_passed": 63,
@@ -25,20 +25,20 @@
   },
   "q_spill_audit": {
     ".filmsim": {
-      "functions_audited": 320,
-      "insns_audited": 39521,
+      "functions_audited": 352,
+      "insns_audited": 40023,
       "q_spills": 0,
       "hits": []
     },
     ".v71r7_lut_core": {
-      "functions_audited": 260,
-      "insns_audited": 16812,
+      "functions_audited": 316,
+      "insns_audited": 16830,
       "q_spills": 0,
       "hits": []
     },
     ".v71r7_lut_menu": {
-      "functions_audited": 195,
-      "insns_audited": 10183,
+      "functions_audited": 206,
+      "insns_audited": 11871,
       "q_spills": 0,
       "hits": []
     }
@@ -54,85 +54,85 @@
       "group": "A_layer0_hooks",
       "name": "decode_layer0_enqueue_bl_into_bank1",
       "passed": true,
-      "detail": "site=0x40e9a540 -> BL 0x409e7490 (v71r7_layer0_enqueue_hook) -> B 0x409e172c (v71r7_layer0_enqueue_hook_c)"
+      "detail": "site=0x40e9a540 -> BL 0x409e7c24 (v71r7_layer0_enqueue_hook) -> B 0x409e05a4 (v71r7_layer0_enqueue_hook_c)"
     },
     {
       "group": "A_layer0_hooks",
       "name": "exec_layer0_enqueue_bl_reaches_c_handler_and_stock",
       "passed": true,
-      "detail": "trace=['0x40e9a540', '0x409e7490', '0x409e172c'] stock=[{'fn': 'enqueue', 'x0': 0}]"
+      "detail": "trace=['0x40e9a540', '0x409e7c24', '0x409e05a4'] stock=[{'fn': 'enqueue', 'x0': 0}]"
     },
     {
       "group": "A_layer0_hooks",
       "name": "decode_layer0_display_bl_into_bank1",
       "passed": true,
-      "detail": "site=0x40cd862c -> BL 0x409e7494 (v71r7_layer0_display_hook) -> B 0x409e1a48 (v71r7_layer0_display_hook_c)"
+      "detail": "site=0x40cd862c -> BL 0x409e7c28 (v71r7_layer0_display_hook) -> B 0x409e08c4 (v71r7_layer0_display_hook_c)"
     },
     {
       "group": "A_layer0_hooks",
       "name": "exec_layer0_display_bl_reaches_c_handler_and_stock",
       "passed": true,
-      "detail": "trace=['0x40cd862c', '0x409e7494', '0x409e1a48'] stock=[{'fn': 'display', 'x0': 0}]"
+      "detail": "trace=['0x40cd862c', '0x409e7c28', '0x409e08c4'] stock=[{'fn': 'display', 'x0': 0}]"
     },
     {
       "group": "A_layer0_hooks",
       "name": "decode_layer0_vsync_lcd_bl_into_bank1",
       "passed": true,
-      "detail": "site=0x40cd72a4 -> BL 0x409e7498 (v71r7_layer0_vsync_hook) -> B 0x409e2af0 (v71r7_layer0_vsync_hook_c)"
+      "detail": "site=0x40cd72a4 -> BL 0x409e7c2c (v71r7_layer0_vsync_hook) -> B 0x409e1bf0 (v71r7_layer0_vsync_hook_c)"
     },
     {
       "group": "A_layer0_hooks",
       "name": "exec_layer0_vsync_lcd_bl_reaches_c_handler_and_stock",
       "passed": true,
-      "detail": "trace=['0x40cd72a4', '0x409e7498', '0x409e2af0'] stock=[{'fn': 'vsync', 'x0': 0}]"
+      "detail": "trace=['0x40cd72a4', '0x409e7c2c', '0x409e1bf0'] stock=[{'fn': 'vsync', 'x0': 0}]"
     },
     {
       "group": "A_layer0_hooks",
       "name": "decode_layer0_vsync_evf_bl_into_bank1",
       "passed": true,
-      "detail": "site=0x40cd72d4 -> BL 0x409e7498 (v71r7_layer0_vsync_hook) -> B 0x409e2af0 (v71r7_layer0_vsync_hook_c)"
+      "detail": "site=0x40cd72d4 -> BL 0x409e7c2c (v71r7_layer0_vsync_hook) -> B 0x409e1bf0 (v71r7_layer0_vsync_hook_c)"
     },
     {
       "group": "A_layer0_hooks",
       "name": "exec_layer0_vsync_evf_bl_reaches_c_handler_and_stock",
       "passed": true,
-      "detail": "trace=['0x40cd72d4', '0x409e7498', '0x409e2af0'] stock=[{'fn': 'vsync', 'x0': 3}]"
+      "detail": "trace=['0x40cd72d4', '0x409e7c2c', '0x409e1bf0'] stock=[{'fn': 'vsync', 'x0': 3}]"
     },
     {
       "group": "A_layer0_hooks",
       "name": "decode_power_cancel_11_bl_into_bank1",
       "passed": true,
-      "detail": "site=0x40d67328 -> BL 0x409e749c (v71r7_power_sync_hook) -> B 0x409e3ed0 (v71r7_power_sync_hook_c)"
+      "detail": "site=0x40d67328 -> BL 0x409e7c30 (v71r7_power_sync_hook) -> B 0x409e257c (v71r7_power_sync_hook_c)"
     },
     {
       "group": "A_layer0_hooks",
       "name": "exec_power_cancel_11_bl_reaches_c_handler_and_stock",
       "passed": true,
-      "detail": "trace=['0x40d67328', '0x409e749c', '0x409e3ed0'] stock=[{'fn': 'power_sync', 'cmd': 11, 'payload': 4369, 'gate_state_at_stock_call': 0}]"
+      "detail": "trace=['0x40d67328', '0x409e7c30', '0x409e257c'] stock=[{'fn': 'power_sync', 'cmd': 11, 'payload': 4369, 'gate_state_at_stock_call': 0}]"
     },
     {
       "group": "A_layer0_hooks",
       "name": "decode_power_off_10_bl_into_bank1",
       "passed": true,
-      "detail": "site=0x40d67340 -> BL 0x409e749c (v71r7_power_sync_hook) -> B 0x409e3ed0 (v71r7_power_sync_hook_c)"
+      "detail": "site=0x40d67340 -> BL 0x409e7c30 (v71r7_power_sync_hook) -> B 0x409e257c (v71r7_power_sync_hook_c)"
     },
     {
       "group": "A_layer0_hooks",
       "name": "exec_power_off_10_bl_reaches_c_handler_and_stock",
       "passed": true,
-      "detail": "trace=['0x40d67340', '0x409e749c', '0x409e3ed0'] stock=[{'fn': 'power_sync', 'cmd': 10, 'payload': 8738, 'gate_state_at_stock_call': 67108864}]"
+      "detail": "trace=['0x40d67340', '0x409e7c30', '0x409e257c'] stock=[{'fn': 'power_sync', 'cmd': 10, 'payload': 8738, 'gate_state_at_stock_call': 67108864}]"
     },
     {
       "group": "B_photo_menu_ram",
       "name": "parent_desc_ptr_0xa028f5670_exact",
       "passed": true,
-      "detail": "ptr=0x4098db78 exp=0x4098db78"
+      "detail": "ptr=0x4098f5d8 exp=0x4098f5d8"
     },
     {
       "group": "B_photo_menu_ram",
       "name": "parent_desc_count_48_and_tables",
       "passed": true,
-      "detail": "flags=0x80001003 count=48 vp=(76, 58, 708, 480) rows=0x4098c614 events=0x4098d9f8"
+      "detail": "flags=0x80001003 count=48 vp=(76, 58, 708, 480) rows=0x4098e074 events=0x4098f458"
     },
     {
       "group": "B_photo_menu_ram",
@@ -150,7 +150,7 @@
       "group": "B_photo_menu_ram",
       "name": "child_state_0xa02917d00_0x5d6_links",
       "passed": true,
-      "detail": "page=0x5d6 vec=0x4098e430 desc=0x4098e458"
+      "detail": "page=0x5d6 vec=0x4098fe90 desc=0x4098feb8"
     },
     {
       "group": "B_photo_menu_ram",
@@ -168,187 +168,187 @@
       "group": "C_menu_text_chain",
       "name": "symbol_addresses_exact",
       "passed": true,
-      "detail": "0x4032E130->0x401ff134 live=0x401eb080 lookup=0x40982674"
+      "detail": "0x4032E130->0x401ff134 live=0x401ec568 lookup=0x40982674"
     },
     {
       "group": "C_menu_text_chain",
       "name": "text_0x1f42_lang0_JA",
       "passed": true,
-      "detail": "got='LUT 選択' ptr=0x4098bd64 bytes=12 trace=['0x4032e130', '0x401ff134', '0x401eb080', '0x40982674']"
+      "detail": "got='LUT 選択' ptr=0x4098d7c4 bytes=12 trace=['0x4032e130', '0x401ff134', '0x401ec568', '0x40982674']"
     },
     {
       "group": "C_menu_text_chain",
       "name": "text_0x1f42_lang1_EN",
       "passed": true,
-      "detail": "got='Select LUT' ptr=0x4098bec4 bytes=20 trace=['0x4032e130', '0x401ff134', '0x401eb080', '0x40982674']"
+      "detail": "got='Select LUT' ptr=0x4098d924 bytes=20 trace=['0x4032e130', '0x401ff134', '0x401ec568', '0x40982674']"
     },
     {
       "group": "C_menu_text_chain",
       "name": "text_0x1f42_lang8_zh-CN",
       "passed": true,
-      "detail": "got='选择 LUT' ptr=0x4098b9c6 bytes=12 trace=['0x4032e130', '0x401ff134', '0x401eb080', '0x40982674']"
+      "detail": "got='选择 LUT' ptr=0x4098d426 bytes=12 trace=['0x4032e130', '0x401ff134', '0x401ec568', '0x40982674']"
     },
     {
       "group": "C_menu_text_chain",
       "name": "text_0x1f42_lang9_zh-TW",
       "passed": true,
-      "detail": "got='選擇 LUT' ptr=0x4098bf24 bytes=12 trace=['0x4032e130', '0x401ff134', '0x401eb080', '0x40982674']"
+      "detail": "got='選擇 LUT' ptr=0x4098d984 bytes=12 trace=['0x4032e130', '0x401ff134', '0x401ec568', '0x40982674']"
     },
     {
       "group": "C_menu_text_chain",
       "name": "text_0x1f42_lang13_EN_fallback",
       "passed": true,
-      "detail": "got='Select LUT' ptr=0x4098bec4 bytes=20 trace=['0x4032e130', '0x401ff134', '0x401eb080', '0x40982674']"
+      "detail": "got='Select LUT' ptr=0x4098d924 bytes=20 trace=['0x4032e130', '0x401ff134', '0x401ec568', '0x40982674']"
     },
     {
       "group": "C_menu_text_chain",
       "name": "text_0x1f43_lang0_JA",
       "passed": true,
-      "detail": "got='モニター表示と JPEG 画像に適用する LUT を選びます。' ptr=0x4098bc14 bytes=62 trace=['0x4032e130', '0x401ff134', '0x401eb080', '0x40982674']"
+      "detail": "got='モニター表示と JPEG 画像に適用する LUT を選びます。' ptr=0x4098d674 bytes=62 trace=['0x4032e130', '0x401ff134', '0x401ec568', '0x40982674']"
     },
     {
       "group": "C_menu_text_chain",
       "name": "text_0x1f43_lang1_EN",
       "passed": true,
-      "detail": "got='Choose a LUT for the rear display and JPEG photos.' ptr=0x4098b5e0 bytes=100 trace=['0x4032e130', '0x401ff134', '0x401eb080', '0x40982674']"
+      "detail": "got='Choose a LUT for the rear display and JPEG photos.' ptr=0x4098d040 bytes=100 trace=['0x4032e130', '0x401ff134', '0x401ec568', '0x40982674']"
     },
     {
       "group": "C_menu_text_chain",
       "name": "text_0x1f43_lang8_zh-CN",
       "passed": true,
-      "detail": "got='选择用于显示屏和 JPEG 照片的 LUT。' ptr=0x4098c0bc bytes=44 trace=['0x4032e130', '0x401ff134', '0x401eb080', '0x40982674']"
+      "detail": "got='选择用于显示屏和 JPEG 照片的 LUT。' ptr=0x4098db1c bytes=44 trace=['0x4032e130', '0x401ff134', '0x401ec568', '0x40982674']"
     },
     {
       "group": "C_menu_text_chain",
       "name": "text_0x1f43_lang9_zh-TW",
       "passed": true,
-      "detail": "got='選擇用於顯示螢幕與 JPEG 照片的 LUT。' ptr=0x4098b408 bytes=46 trace=['0x4032e130', '0x401ff134', '0x401eb080', '0x40982674']"
+      "detail": "got='選擇用於顯示螢幕與 JPEG 照片的 LUT。' ptr=0x4098ce68 bytes=46 trace=['0x4032e130', '0x401ff134', '0x401ec568', '0x40982674']"
     },
     {
       "group": "C_menu_text_chain",
       "name": "text_0x1f43_lang13_EN_fallback",
       "passed": true,
-      "detail": "got='Choose a LUT for the rear display and JPEG photos.' ptr=0x4098b5e0 bytes=100 trace=['0x4032e130', '0x401ff134', '0x401eb080', '0x40982674']"
+      "detail": "got='Choose a LUT for the rear display and JPEG photos.' ptr=0x4098d040 bytes=100 trace=['0x4032e130', '0x401ff134', '0x401ec568', '0x40982674']"
     },
     {
       "group": "C_menu_text_chain",
       "name": "text_0x1f47_lang0_JA",
       "passed": true,
-      "detail": "got='OFF' ptr=0x4098beda bytes=6 trace=['0x4032e130', '0x401ff134', '0x401eb080', '0x40982674']"
+      "detail": "got='OFF' ptr=0x4098d93a bytes=6 trace=['0x4032e130', '0x401ff134', '0x401ec568', '0x40982674']"
     },
     {
       "group": "C_menu_text_chain",
       "name": "text_0x1f47_lang1_EN",
       "passed": true,
-      "detail": "got='Off' ptr=0x4098b7b2 bytes=6 trace=['0x4032e130', '0x401ff134', '0x401eb080', '0x40982674']"
+      "detail": "got='Off' ptr=0x4098d212 bytes=6 trace=['0x4032e130', '0x401ff134', '0x401ec568', '0x40982674']"
     },
     {
       "group": "C_menu_text_chain",
       "name": "text_0x1f47_lang8_zh-CN",
       "passed": true,
-      "detail": "got='无LUT' ptr=0x4098c034 bytes=8 trace=['0x4032e130', '0x401ff134', '0x401eb080', '0x40982674']"
+      "detail": "got='无LUT' ptr=0x4098da94 bytes=8 trace=['0x4032e130', '0x401ff134', '0x401ec568', '0x40982674']"
     },
     {
       "group": "C_menu_text_chain",
       "name": "text_0x1f47_lang9_zh-TW",
       "passed": true,
-      "detail": "got='無LUT' ptr=0x4098bb00 bytes=8 trace=['0x4032e130', '0x401ff134', '0x401eb080', '0x40982674']"
+      "detail": "got='無LUT' ptr=0x4098d560 bytes=8 trace=['0x4032e130', '0x401ff134', '0x401ec568', '0x40982674']"
     },
     {
       "group": "C_menu_text_chain",
       "name": "text_0x1f47_lang13_EN_fallback",
       "passed": true,
-      "detail": "got='Off' ptr=0x4098b7b2 bytes=6 trace=['0x4032e130', '0x401ff134', '0x401eb080', '0x40982674']"
+      "detail": "got='Off' ptr=0x4098d212 bytes=6 trace=['0x4032e130', '0x401ff134', '0x401ec568', '0x40982674']"
     },
     {
       "group": "C_menu_text_chain",
       "name": "text_0x1f48_lang0_JA",
       "passed": true,
-      "detail": "got='前へ' ptr=0x4098bb0a bytes=4 trace=['0x4032e130', '0x401ff134', '0x401eb080', '0x40982674']"
+      "detail": "got='前へ' ptr=0x4098d56a bytes=4 trace=['0x4032e130', '0x401ff134', '0x401ec568', '0x40982674']"
     },
     {
       "group": "C_menu_text_chain",
       "name": "text_0x1f48_lang1_EN",
       "passed": true,
-      "detail": "got='Prev' ptr=0x4098bf32 bytes=8 trace=['0x4032e130', '0x401ff134', '0x401eb080', '0x40982674']"
+      "detail": "got='Prev' ptr=0x4098d992 bytes=8 trace=['0x4032e130', '0x401ff134', '0x401ec568', '0x40982674']"
     },
     {
       "group": "C_menu_text_chain",
       "name": "text_0x1f48_lang8_zh-CN",
       "passed": true,
-      "detail": "got='上一页' ptr=0x4098bc54 bytes=6 trace=['0x4032e130', '0x401ff134', '0x401eb080', '0x40982674']"
+      "detail": "got='上一页' ptr=0x4098d6b4 bytes=6 trace=['0x4032e130', '0x401ff134', '0x401ec568', '0x40982674']"
     },
     {
       "group": "C_menu_text_chain",
       "name": "text_0x1f48_lang9_zh-TW",
       "passed": true,
-      "detail": "got='上一頁' ptr=0x4098c28a bytes=6 trace=['0x4032e130', '0x401ff134', '0x401eb080', '0x40982674']"
+      "detail": "got='上一頁' ptr=0x4098dcea bytes=6 trace=['0x4032e130', '0x401ff134', '0x401ec568', '0x40982674']"
     },
     {
       "group": "C_menu_text_chain",
       "name": "text_0x1f48_lang13_EN_fallback",
       "passed": true,
-      "detail": "got='Prev' ptr=0x4098bf32 bytes=8 trace=['0x4032e130', '0x401ff134', '0x401eb080', '0x40982674']"
+      "detail": "got='Prev' ptr=0x4098d992 bytes=8 trace=['0x4032e130', '0x401ff134', '0x401ec568', '0x40982674']"
     },
     {
       "group": "C_menu_text_chain",
       "name": "text_0x1f49_lang0_JA",
       "passed": true,
-      "detail": "got='次へ' ptr=0x4098bb10 bytes=4 trace=['0x4032e130', '0x401ff134', '0x401eb080', '0x40982674']"
+      "detail": "got='次へ' ptr=0x4098d570 bytes=4 trace=['0x4032e130', '0x401ff134', '0x401ec568', '0x40982674']"
     },
     {
       "group": "C_menu_text_chain",
       "name": "text_0x1f49_lang1_EN",
       "passed": true,
-      "detail": "got='Next' ptr=0x4098b486 bytes=8 trace=['0x4032e130', '0x401ff134', '0x401eb080', '0x40982674']"
+      "detail": "got='Next' ptr=0x4098cee6 bytes=8 trace=['0x4032e130', '0x401ff134', '0x401ec568', '0x40982674']"
     },
     {
       "group": "C_menu_text_chain",
       "name": "text_0x1f49_lang8_zh-CN",
       "passed": true,
-      "detail": "got='下一页' ptr=0x4098b7ba bytes=6 trace=['0x4032e130', '0x401ff134', '0x401eb080', '0x40982674']"
+      "detail": "got='下一页' ptr=0x4098d21a bytes=6 trace=['0x4032e130', '0x401ff134', '0x401ec568', '0x40982674']"
     },
     {
       "group": "C_menu_text_chain",
       "name": "text_0x1f49_lang9_zh-TW",
       "passed": true,
-      "detail": "got='下一頁' ptr=0x4098c154 bytes=6 trace=['0x4032e130', '0x401ff134', '0x401eb080', '0x40982674']"
+      "detail": "got='下一頁' ptr=0x4098dbb4 bytes=6 trace=['0x4032e130', '0x401ff134', '0x401ec568', '0x40982674']"
     },
     {
       "group": "C_menu_text_chain",
       "name": "text_0x1f49_lang13_EN_fallback",
       "passed": true,
-      "detail": "got='Next' ptr=0x4098b486 bytes=8 trace=['0x4032e130', '0x401ff134', '0x401eb080', '0x40982674']"
+      "detail": "got='Next' ptr=0x4098cee6 bytes=8 trace=['0x4032e130', '0x401ff134', '0x401ec568', '0x40982674']"
     },
     {
       "group": "C_menu_text_chain",
       "name": "text_0x1f4a_lang0_JA",
       "passed": true,
-      "detail": "got='' ptr=0x4098b726 bytes=0 trace=['0x4032e130', '0x401ff134', '0x401eb080', '0x40982674']"
+      "detail": "got='' ptr=0x4098d186 bytes=0 trace=['0x4032e130', '0x401ff134', '0x401ec568', '0x40982674']"
     },
     {
       "group": "C_menu_text_chain",
       "name": "text_0x1f4a_lang1_EN",
       "passed": true,
-      "detail": "got='' ptr=0x4098b726 bytes=0 trace=['0x4032e130', '0x401ff134', '0x401eb080', '0x40982674']"
+      "detail": "got='' ptr=0x4098d186 bytes=0 trace=['0x4032e130', '0x401ff134', '0x401ec568', '0x40982674']"
     },
     {
       "group": "C_menu_text_chain",
       "name": "text_0x1f4a_lang8_zh-CN",
       "passed": true,
-      "detail": "got='' ptr=0x4098b726 bytes=0 trace=['0x4032e130', '0x401ff134', '0x401eb080', '0x40982674']"
+      "detail": "got='' ptr=0x4098d186 bytes=0 trace=['0x4032e130', '0x401ff134', '0x401ec568', '0x40982674']"
     },
     {
       "group": "C_menu_text_chain",
       "name": "text_0x1f4a_lang9_zh-TW",
       "passed": true,
-      "detail": "got='' ptr=0x4098b726 bytes=0 trace=['0x4032e130', '0x401ff134', '0x401eb080', '0x40982674']"
+      "detail": "got='' ptr=0x4098d186 bytes=0 trace=['0x4032e130', '0x401ff134', '0x401ec568', '0x40982674']"
     },
     {
       "group": "C_menu_text_chain",
       "name": "text_0x1f4a_lang13_EN_fallback",
       "passed": true,
-      "detail": "got='' ptr=0x4098b726 bytes=0 trace=['0x4032e130', '0x401ff134', '0x401eb080', '0x40982674']"
+      "detail": "got='' ptr=0x4098d186 bytes=0 trace=['0x4032e130', '0x401ff134', '0x401ec568', '0x40982674']"
     },
     {
       "group": "D_flight_ring",
@@ -372,7 +372,7 @@
       "group": "D_flight_ring",
       "name": "heartbeat_enter_progress_idle_and_oob_guard",
       "passed": true,
-      "detail": "ent={'stage': 10, 'cap_num': 42, 'core': 1, 'aux': 48879, 'enter_tick': 6984847663, 'progress_tick': 6984847663} prog={'stage': 10, 'cap_num': 42, 'core': 1, 'aux': 48879, 'enter_tick': 6984847663, 'progress_tick': 6984850901} idle={'stage': 0, 'cap_num': 42, 'core': 1, 'aux': 0, 'enter_tick': 6984853373, 'progress_tick': 6984853373}"
+      "detail": "ent={'stage': 10, 'cap_num': 42, 'core': 1, 'aux': 48879, 'enter_tick': 18286657231, 'progress_tick': 18286657231} prog={'stage': 10, 'cap_num': 42, 'core': 1, 'aux': 48879, 'enter_tick': 18286657231, 'progress_tick': 18286659688} idle={'stage': 0, 'cap_num': 42, 'core': 1, 'aux': 0, 'enter_tick': 18286663490, 'progress_tick': 18286663490}"
     },
     {
       "group": "E_layer0_suspend_power",
@@ -384,13 +384,13 @@
       "group": "E_layer0_suspend_power",
       "name": "pool_suspend_sets_anchor_flag_and_logs_flight16",
       "passed": true,
-      "detail": "flags=0x2 flight={'tick': 6984901931, 'event': 16, 'core_flags': 1, 'seq': 1, 'a': 0, 'b': 0, 'c': 0, 'reserved': 0}"
+      "detail": "flags=0x2 flight={'tick': 18286715962, 'event': 16, 'core_flags': 1, 'seq': 1, 'a': 0, 'b': 0, 'c': 0, 'reserved': 0}"
     },
     {
       "group": "E_layer0_suspend_power",
       "name": "pool_resume_clears_anchor_flag_and_logs_flight17",
       "passed": true,
-      "detail": "flags=0x0 flight={'tick': 6984913387, 'event': 17, 'core_flags': 1, 'seq': 2, 'a': 0, 'b': 0, 'c': 0, 'reserved': 0}"
+      "detail": "flags=0x0 flight={'tick': 18286725837, 'event': 17, 'core_flags': 1, 'seq': 2, 'a': 0, 'b': 0, 'c': 0, 'reserved': 0}"
     },
     {
       "group": "E_layer0_suspend_power",
@@ -402,13 +402,13 @@
       "group": "E_layer0_suspend_power",
       "name": "power_sync_hook_10_closes_io_gate_before_stock",
       "passed": true,
-      "detail": "stock={'fn': 'power_sync', 'cmd': 10, 'payload': 43981, 'gate_state_at_stock_call': 4362076160} gate=0x104000000 flight={'tick': 6984929974, 'event': 11, 'core_flags': 1, 'seq': 1, 'a': 10, 'b': 0, 'c': 0, 'reserved': 0}"
+      "detail": "stock={'fn': 'power_sync', 'cmd': 10, 'payload': 43981, 'gate_state_at_stock_call': 4362076160} gate=0x104000000 fl0={'tick': 18286741260, 'event': 16, 'core_flags': 1, 'seq': 1, 'a': 0, 'b': 0, 'c': 0, 'reserved': 0} fl1={'tick': 18286742269, 'event': 11, 'core_flags': 1, 'seq': 2, 'a': 10, 'b': 0, 'c': 0, 'reserved': 0}"
     },
     {
       "group": "E_layer0_suspend_power",
       "name": "power_sync_hook_11_reopens_io_gate_epoch2_after_stock",
       "passed": true,
-      "detail": "stock={'fn': 'power_sync', 'cmd': 11, 'payload': 56506, 'gate_state_at_stock_call': 4362076160} gate=0x200000001 flight={'tick': 6984940634, 'event': 22, 'core_flags': 1, 'seq': 2, 'a': 11, 'b': 2, 'c': 0, 'reserved': 0}"
+      "detail": "stock={'fn': 'power_sync', 'cmd': 11, 'payload': 56506, 'gate_state_at_stock_call': 4362076160} gate=0x200000001 flight={'tick': 18286754452, 'event': 22, 'core_flags': 1, 'seq': 3, 'a': 11, 'b': 2, 'c': 0, 'reserved': 0}"
     },
     {
       "group": "E_layer0_suspend_power",

@@ -1,0 +1,40 @@
+{
+  "passed": true,
+  "main_sha256": "48d85aa827206a992ab0181e2a5d5a24de1fd306af281ae0eea4a87b55b79d5c",
+  "build_id": "0x53beb97d",
+  "functions_scanned": 1156,
+  "q_spills": 0,
+  "spills": [],
+  "by_section": {
+    ".text": {
+      "functions": 306,
+      "insns": 24499,
+      "q_spills": 0
+    },
+    ".live_extra": {
+      "functions": 10,
+      "insns": 571,
+      "q_spills": 0
+    },
+    ".filmsim": {
+      "functions": 333,
+      "insns": 39860,
+      "q_spills": 0
+    },
+    ".v71r7_lut_menu": {
+      "functions": 196,
+      "insns": 10882,
+      "q_spills": 0
+    },
+    ".live_shutter": {
+      "functions": 23,
+      "insns": 966,
+      "q_spills": 0
+    },
+    ".v71r7_lut_core": {
+      "functions": 288,
+      "insns": 16471,
+      "q_spills": 0
+    }
+  }
+}

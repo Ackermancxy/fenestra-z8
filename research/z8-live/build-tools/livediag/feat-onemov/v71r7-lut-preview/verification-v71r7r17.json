@@ -1,0 +1,260 @@
+{
+  "schema": "v71.7r17.lut-preview-delivery-verification/v1",
+  "version": "v71.7r17-lut-preview",
+  "identity": "04.06.p0",
+  "main_sha256": "9be010efd0c1db2026857287717d5586577c23e5809f7c37c53ca949a562678b",
+  "package_sha256": "e9f84e16b3778e806f2b8f6a376ad0e876cbfce5ca02565a58c6273ca426e27a",
+  "build_id": "0x3492697",
+  "release_checks_passed": true,
+  "physical_camera_verified": false,
+  "verified_receipts": {
+    "host_asan_ubsan": {
+      "lut_core": 11,
+      "layer0": 21,
+      "xm6_bridge_neon_and_scalar": 15,
+      "photo_menu": 6,
+      "continuous_m2a": 13,
+      "pb_global_output": 6
+    },
+    "xm6_dcli_suite": "57/57",
+    "xm6_text_bytes": 147424,
+    "xm6_rodata_bytes": 1952,
+    "qspill_funcs": 1549,
+    "qspill_count": 0,
+    "suite1a_picker_abi": true,
+    "suite1b_audio_arm": true,
+    "suite1d_review_arm": 86,
+    "suite2_arm_checks": 47,
+    "suite4_arm_checks": 70,
+    "suite5_font_cjk_arm": true,
+    "suite6_pb_icon_arm": 70,
+    "suite7_silky30fps_arm": 304,
+    "suite14_arm_checks": 63,
+    "xm6_arm_checks": 124,
+    "r17_fixes_arm_checks": 36,
+    "qemu_suite19_r17": "14/14",
+    "qemu_suite20_r17": "17/17",
+    "qemu_suite21_r17": "41/41",
+    "wlm_glyphs_missing_sc": 0,
+    "wlm_glyphs_missing_tc": 0
+  },
+  "sd_card_fenestra": {
+    "filmsim.wlm": {
+      "bytes": 32540,
+      "sha256": "259f58db7f859e808829214675a76a37320e43b0b91706202abfe0eb1dd3817e"
+    },
+    "livephoto.wlm": {
+      "bytes": 15860,
+      "sha256": "65a92348b4a963641c21e6674f42347646595ee294007e05d2160f670ba855f8"
+    },
+    "lut.wlm": {
+      "bytes": 15624,
+      "sha256": "596e37ccfd957b595500206dd3a22a278c50210bdfd5d6493ac6c4e65eaecee2"
+    },
+    "slotcard.wlm": {
+      "bytes": 56552,
+      "sha256": "299a90e8706495d2bb47ba2431de980e93cdc9fa84f7c51d992f3b9176bc5d9f"
+    },
+    "portrait.wlm": {
+      "bytes": 7348,
+      "sha256": "857a234dcafeec087bdcd01d6020f52e8638121e7513ee2b2cc6b78ec52d26b0"
+    },
+    "ZF_GRAIN.BIN": {
+      "bytes": 27588,
+      "sha256": "99c70fa224b701d34621edd159be09b3536f00b45173ac07e57b12cdaa18433d"
+    },
+    "STARTUP-Z8.0": {
+      "bytes": 64,
+      "sha256": "2ec2832aba51a344eda779c13c4bbab56dde6ac82e270df276de7990cd477636"
+    }
+  },
+  "evidence": [
+    {
+      "name": "v71-manifest.json",
+      "path": "EVIDENCE/v71-manifest.json",
+      "sha256": "cb3c5114a2b4174c82dfbeee4cc9ca28c65c4ec5f505aaacfd27b883e0f29058",
+      "source_path": "/Users/ycx/Nikon/build-tools/livediag/feat-onemov/v71r7-lut-preview/final/v71-manifest.json"
+    },
+    {
+      "name": "stage0-base.json",
+      "path": "EVIDENCE/stage0-base.json",
+      "sha256": "eb24ba4a6c2b8df30653d33a92550f8bc6103e70a73b57d9992c7f1ca7ddcdc5",
+      "source_path": "/Users/ycx/Nikon/build-tools/livediag/feat-onemov/v71r7-lut-preview/final/stage0-base.json"
+    },
+    {
+      "name": "stage1-build.json",
+      "path": "EVIDENCE/stage1-build.json",
+      "sha256": "932fe2b8da7fbcdc3b252763601c71e98db1014e8a195a1107b35e556bf9a42f",
+      "source_path": "/Users/ycx/Nikon/build-tools/livediag/feat-onemov/v71r7-lut-preview/final/stage1-build.json"
+    },
+    {
+      "name": "stage1-simd-audit.json",
+      "path": "EVIDENCE/stage1-simd-audit.json",
+      "sha256": "c71a79e18765046de0e11ba7265199312d929b8c5d6b61e98eb03293d24e9503",
+      "source_path": "/Users/ycx/Nikon/build-tools/livediag/feat-onemov/v71r7-lut-preview/final/stage1-simd-audit.json"
+    },
+    {
+      "name": "stage2-portrait-audit.json",
+      "path": "EVIDENCE/stage2-portrait-audit.json",
+      "sha256": "a7e2568b11b543e2e550aa72f3bc714286df0ba87d1fdf9c1e1dac3cc746e33f",
+      "source_path": "/Users/ycx/Nikon/build-tools/livediag/feat-onemov/v71r7-lut-preview/final/stage2-portrait-audit.json"
+    },
+    {
+      "name": "main.json",
+      "path": "EVIDENCE/main.json",
+      "sha256": "112a0827e21452e896ab0fd314111e3fc2bb24d6736be9a965107bab74bcb423",
+      "source_path": "/Users/ycx/Nikon/build-tools/livediag/feat-onemov/v71r7-lut-preview/final/main.json"
+    },
+    {
+      "name": "stage3-fontzh-audit.json",
+      "path": "EVIDENCE/stage3-fontzh-audit.json",
+      "sha256": "1efbcf563d6a6138674d2697e0584e565a7f44718a34936a6c7efd1c95c4e584",
+      "source_path": "/Users/ycx/Nikon/build-tools/livediag/feat-onemov/v71r7-lut-preview/final/stage3-fontzh-audit.json"
+    },
+    {
+      "name": "host_asan_ubsan_r17.json",
+      "path": "EVIDENCE/host_asan_ubsan_r17.json",
+      "sha256": "3713f790e8dfe611e4bd1417d1065c7484b7aab626c1c2cdd5631f25bd711207",
+      "source_path": "/Users/ycx/Nikon/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_arm/host_asan_ubsan_r17.json"
+    },
+    {
+      "name": "xm6_coexist_manifest.json",
+      "path": "EVIDENCE/xm6_coexist_manifest.json",
+      "sha256": "a4713dea56a72164a0897a91239027f4612405d8ba3c74dd65b046091afd0ee4",
+      "source_path": "/Users/ycx/Nikon/build-tools/livediag/feat-onemov/v71r7-lut-preview/build/xm6_elf0/coexist_nikondma/coexist_manifest.json"
+    },
+    {
+      "name": "xm6_dcli_suite_report_57.json",
+      "path": "EVIDENCE/xm6_dcli_suite_report_57.json",
+      "sha256": "19db14450677746ea161445b3043e5eacbe242ba640332506fa0501c445662a0",
+      "source_path": "/Users/ycx/Nikon/build-tools/livediag/feat-onemov/v71r7-lut-preview/build/xm6_elf0/coexist_nikondma/dcli_suite_report.json"
+    },
+    {
+      "name": "qspill_audit_r17.json",
+      "path": "EVIDENCE/qspill_audit_r17.json",
+      "sha256": "f7a4d72244a00aca30c33309c56bb9f682e83c1c62528d7574b49d9cc7814788",
+      "source_path": "/Users/ycx/Nikon/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_arm/qspill_audit_r17.json"
+    },
+    {
+      "name": "suite1a_picker_abi.json",
+      "path": "EVIDENCE/suite1a_picker_abi.json",
+      "sha256": "0271403d178d65821edad4365c351053ab00421005ee7d24fffb78cf4e6b7f1f",
+      "source_path": "/Users/ycx/Nikon/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_arm/suite1a_picker_abi.json"
+    },
+    {
+      "name": "suite1b_audio_arm.json",
+      "path": "EVIDENCE/suite1b_audio_arm.json",
+      "sha256": "16d51298ef832903240f170e622140b4b2c152816e4e1bdc47d29b70c8945670",
+      "source_path": "/Users/ycx/Nikon/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_arm/suite1b_audio_arm.json"
+    },
+    {
+      "name": "suite1d_review_arm.json",
+      "path": "EVIDENCE/suite1d_review_arm.json",
+      "sha256": "b8d03a8392533f1e2c193cb8b278fbaf36e846aa466502a5dff2a2775ea24471",
+      "source_path": "/Users/ycx/Nikon/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_arm/suite1d_review_arm.json"
+    },
+    {
+      "name": "suite2_hangfix_arm.json",
+      "path": "EVIDENCE/suite2_hangfix_arm.json",
+      "sha256": "6db6700f2d2cbb13b3ea408e3f8648de59a0ffb5ba513047a9f44e0b46aa00fe",
+      "source_path": "/Users/ycx/Nikon/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_arm/suite2_hangfix_arm.json"
+    },
+    {
+      "name": "suite4_filmsim_final.json",
+      "path": "EVIDENCE/suite4_filmsim_final.json",
+      "sha256": "2c6d00448e73d9adf4c0eb7fb815d99a48fda8bc075912bf1e2f35d8ea8f1a4c",
+      "source_path": "/Users/ycx/Nikon/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_arm/suite4_filmsim_final.json"
+    },
+    {
+      "name": "suite5_font_cjk_final.json",
+      "path": "EVIDENCE/suite5_font_cjk_final.json",
+      "sha256": "c88009b9ee5541520e2e924e8d54a1131534adaf9eebae61e68c1642d8b43f75",
+      "source_path": "/Users/ycx/Nikon/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_arm/suite5_font_cjk_final.json"
+    },
+    {
+      "name": "suite6_pb_icon_final.json",
+      "path": "EVIDENCE/suite6_pb_icon_final.json",
+      "sha256": "ed2a492401fa8a87f419ac13ffbeda24165c449f6a18d08a8aef8f72f0de063a",
+      "source_path": "/Users/ycx/Nikon/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_arm/suite6_pb_icon_final.json"
+    },
+    {
+      "name": "suite7_v70_silky30fps_arm.json",
+      "path": "EVIDENCE/suite7_v70_silky30fps_arm.json",
+      "sha256": "6b2558962b147e26c9e9ce3b90fe8c4d3bbdbfe9e161960ffd38452fd8b9c68c",
+      "source_path": "/Users/ycx/Nikon/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_arm/suite7_v70_silky30fps_arm.json"
+    },
+    {
+      "name": "v71r7_lut_preview_arm.json",
+      "path": "EVIDENCE/v71r7_lut_preview_arm.json",
+      "sha256": "b44eedd73c2b820af07040851675df52b653813943b3205744657f6fed808f04",
+      "source_path": "/Users/ycx/Nikon/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_arm/v71r7_lut_preview_arm.json"
+    },
+    {
+      "name": "xm6_bridge_arm.json",
+      "path": "EVIDENCE/xm6_bridge_arm.json",
+      "sha256": "2935793ef3fff4e9ed3e828e70c8c507e9da2b3b4704d3e42415e336adcc08b2",
+      "source_path": "/Users/ycx/Nikon/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_arm/xm6_bridge_arm.json"
+    },
+    {
+      "name": "r17_fixes_arm.json",
+      "path": "EVIDENCE/r17_fixes_arm.json",
+      "sha256": "d96109ef366d6acc5c60de26beb9a175591145725b7a6c52568e7ad45f83a2c1",
+      "source_path": "/Users/ycx/Nikon/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_arm/r17_fixes_arm.json"
+    },
+    {
+      "name": "qemu_suite19_r17_plugins_xm6_ui.json",
+      "path": "EVIDENCE/qemu_suite19_r17_plugins_xm6_ui.json",
+      "sha256": "5e97418defdea7f910ff2ea531c5850c581edd338beace35982843f91b856e5e",
+      "source_path": "/Users/ycx/Nikon/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_qemu_final/results/suite19_r17_plugins_xm6_ui.json"
+    },
+    {
+      "name": "qemu_suite20_r17_lut_preview.json",
+      "path": "EVIDENCE/qemu_suite20_r17_lut_preview.json",
+      "sha256": "c32d3937d31b5360ce48c3453f3747677dc71802308f897ac7a53cfcef7a6c55",
+      "source_path": "/Users/ycx/Nikon/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_qemu_final/results/suite20_r17_lut_preview.json"
+    },
+    {
+      "name": "qemu_suite21_r17_live_continuous.json",
+      "path": "EVIDENCE/qemu_suite21_r17_live_continuous.json",
+      "sha256": "42ed98e8a5d6f8c9dcda73df2bb6d2aca472dfd5bf382d24a2f877c81f90408d",
+      "source_path": "/Users/ycx/Nikon/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_qemu_final/results/suite21_r17_live_continuous.json"
+    },
+    {
+      "name": "wlm_5plugins_glyph_coverage.json",
+      "path": "EVIDENCE/wlm_5plugins_glyph_coverage.json",
+      "sha256": "8ae8336e84f3c74c8c32890b6a9e575189b5ec147971c86c3bdafc5dca682137",
+      "source_path": "/Users/ycx/Nikon/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/wlm_zh/glyph_coverage_report.json"
+    },
+    {
+      "name": "wlm_filmsim_verify_report.json",
+      "path": "EVIDENCE/wlm_filmsim_verify_report.json",
+      "sha256": "441e2d41c4cf581f8adfbbf1d36b56b967c9473c150a962ab653b74c4b5d5c41",
+      "source_path": "/Users/ycx/Nikon/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/wlm-zh/filmsim/build/verify-report.json"
+    },
+    {
+      "name": "wlm_livephoto_verify_report.json",
+      "path": "EVIDENCE/wlm_livephoto_verify_report.json",
+      "sha256": "3a166e4f0c9e15c1355193d671eca041beccfa2c0fa4a8fe92a0caf02d5a29ee",
+      "source_path": "/Users/ycx/Nikon/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/wlm-zh/livephoto/build/verify-report.json"
+    },
+    {
+      "name": "wlm_lut_verify_report.json",
+      "path": "EVIDENCE/wlm_lut_verify_report.json",
+      "sha256": "088500db4b4a9434a6d431b50395df70c81d8ebace68887aaf52d27827b7c7bf",
+      "source_path": "/Users/ycx/Nikon/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/wlm-zh/lut/build/verify-report.json"
+    },
+    {
+      "name": "wlm_slotcard_verify_report.json",
+      "path": "EVIDENCE/wlm_slotcard_verify_report.json",
+      "sha256": "5a516e008d5d04bca5d31ec49c06f8be8c906e568a8983839fba2869ef1a5157",
+      "source_path": "/Users/ycx/Nikon/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/wlm-zh/slotcard/build/verify-report.json"
+    },
+    {
+      "name": "wlm_portrait_verify_report.json",
+      "path": "EVIDENCE/wlm_portrait_verify_report.json",
+      "sha256": "7a3cd0a39177dfa611eefb630d689a228727c347f2c6837bd04467720be7df50",
+      "source_path": "/Users/ycx/Nikon/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/wlm-zh/portrait/build/verify-report.json"
+    }
+  ],
+  "package_bytes": 99051117
+}

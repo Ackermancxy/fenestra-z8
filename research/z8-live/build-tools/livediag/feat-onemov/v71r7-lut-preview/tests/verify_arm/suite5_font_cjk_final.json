@@ -1,8 +1,9 @@
 {
   "passed": true,
-  "base_main_sha256": "7080518f4caff023cd1a60026d321c8ff2205ebb23e49cfb865f367de9bfd150",
-  "candidate_main_sha256": "362ee2a5491859a762b35ed8459cf22c212ae5babb38915daa15e3b801533c8a",
-  "orig_text_va": "0x401eb080",
+  "base_main_sha256": "9ec233aa1c92c4e872aa272ac5453dedc6f8750dfb8a19a9a62b9b105d483fa1",
+  "main_sha256": "9be010efd0c1db2026857287717d5586577c23e5809f7c37c53ca949a562678b",
+  "candidate_main_sha256": "9be010efd0c1db2026857287717d5586577c23e5809f7c37c53ca949a562678b",
+  "orig_text_va": "0x401ec568",
   "font_engine": {
     "gb2312_l1_zh_cn": 3755,
     "gb2312_l1_zh_tw": 3755,

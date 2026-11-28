@@ -1,0 +1,123 @@
+{
+  "passed": true,
+  "main_sha256": "9be010efd0c1db2026857287717d5586577c23e5809f7c37c53ca949a562678b",
+  "payload_elf_sha256": "96fd53181b26b4e942ddb839d64d197fe5e64df42750951a76107246681a19e3",
+  "pb_elf_sha256": "bd109a707d6ca737eb5102885226bbcbdb8956b49aa3d5f2eb74873f1c95cce6",
+  "build_id": "0x3492697",
+  "functions_scanned": 1549,
+  "payload_functions_scanned": 1376,
+  "pb_functions_scanned": 169,
+  "q_spills": 0,
+  "d_spills_total": 140,
+  "spills": [],
+  "spotlight_neon_functions": {
+    "z8_zf_grain_live_apply_tile_y_rows_clean_tee": {
+      "section": ".filmsim",
+      "va": "0x409c0318",
+      "size": 1052,
+      "insns": 263,
+      "q_spills": 0,
+      "d_spills": 0,
+      "fmov": 1,
+      "umov": 0,
+      "smov": 0
+    },
+    "v71r7_copy_plane_smp": {
+      "section": ".v71r7_lut_core",
+      "va": "0x409df708",
+      "size": 360,
+      "insns": 90,
+      "q_spills": 0,
+      "d_spills": 0,
+      "fmov": 0,
+      "umov": 0,
+      "smov": 0
+    },
+    "layer0_grade_nv12_planes_neon": {
+      "section": ".v71r7_lut_core",
+      "va": "0x409dfdb0",
+      "size": 496,
+      "insns": 124,
+      "q_spills": 0,
+      "d_spills": 0,
+      "fmov": 0,
+      "umov": 0,
+      "smov": 0
+    },
+    "grade_nv12_pair_direct_neon": {
+      "section": ".v71r7_lut_core",
+      "va": "0x409dffa0",
+      "size": 344,
+      "insns": 86,
+      "q_spills": 0,
+      "d_spills": 0,
+      "fmov": 0,
+      "umov": 0,
+      "smov": 0
+    },
+    "layer0_copy_plane_neon": {
+      "section": ".v71r7_lut_core",
+      "va": "0x409e00f8",
+      "size": 408,
+      "insns": 102,
+      "q_spills": 0,
+      "d_spills": 0,
+      "fmov": 0,
+      "umov": 0,
+      "smov": 0
+    },
+    "z8_xm6_preview_hdf_nv12_begin_ex": {
+      "section": ".v71r7_lut_core",
+      "va": "0x409e99f0",
+      "size": 132,
+      "insns": 33,
+      "q_spills": 0,
+      "d_spills": 0,
+      "fmov": 0,
+      "umov": 0,
+      "smov": 0
+    }
+  },
+  "by_section": {
+    ".text": {
+      "functions": 465,
+      "insns": 25691,
+      "q_spills": 0
+    },
+    ".live_extra": {
+      "functions": 14,
+      "insns": 696,
+      "q_spills": 0
+    },
+    ".filmsim": {
+      "functions": 352,
+      "insns": 40023,
+      "q_spills": 0
+    },
+    ".v71r7_lut_menu": {
+      "functions": 206,
+      "insns": 11871,
+      "q_spills": 0
+    },
+    ".live_shutter": {
+      "functions": 23,
+      "insns": 966,
+      "q_spills": 0
+    },
+    ".v71r7_lut_core": {
+      "functions": 316,
+      "insns": 16830,
+      "q_spills": 0
+    },
+    "pb:.text": {
+      "functions": 169,
+      "insns": 7783,
+      "q_spills": 0
+    },
+    ".stage3_overlay": {
+      "functions": 4,
+      "insns": 307,
+      "q_spills": 0
+    }
+  }
+}

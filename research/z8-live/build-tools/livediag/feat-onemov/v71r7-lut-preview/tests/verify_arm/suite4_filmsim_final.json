@@ -5,10 +5,10 @@
   "job2_guard_checks": 14,
   "v71r5_runtime_checks": 14,
   "total_checks": 70,
-  "main_sha256": "362ee2a5491859a762b35ed8459cf22c212ae5babb38915daa15e3b801533c8a",
+  "main_sha256": "9be010efd0c1db2026857287717d5586577c23e5809f7c37c53ca949a562678b",
   "filmsim_bank_base": "0x409b0000",
-  "filmsim_bank_bytes": 161712,
-  "filmsim_bank_free_bytes": 2128,
+  "filmsim_bank_bytes": 163696,
+  "filmsim_bank_free_bytes": 144,
   "ctx_size_bytes": 9544,
   "fuji_stripped_zero_symbols": true,
   "default_zf_blur_mode": 1,
@@ -26,8 +26,8 @@
     "photo_slot1_burst_queue_and_summed_status",
     "np3_flmrec_loader_all_6_ipcs_sc_record_priority_unbound_dormant"
   ],
-  "job1_hook_0x40eaeb8c": "0x409cd7ec",
-  "job2_hook_0x40eaf554": "0x409cd7f8",
+  "job1_hook_0x40eaeb8c": "0x409ce07c",
+  "job2_hook_0x40eaf554": "0x409ce088",
   "zf_grain_bin_sha256": "99c70fa224b701d34621edd159be09b3536f00b45173ac07e57b12cdaa18433d",
   "checks": [
     {
@@ -38,12 +38,12 @@
     {
       "name": "meta_live_ui",
       "ok": true,
-      "detail": "['0x4c50554b', 3, 38432]"
+      "detail": "['0x4c50554b', 3, 38448]"
     },
     {
       "name": "meta_filmsim_runtime",
       "ok": true,
-      "detail": "addr=0x409d7448 ctx_size=9544"
+      "detail": "addr=0x409d7c18 ctx_size=9544"
     },
     {
       "name": "meta_filmsim_22_fields_in_bounds",

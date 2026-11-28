@@ -1,0 +1,83 @@
+{
+  "passed": true,
+  "main_sha256": "acbebf36ba7bd7c6ede70208b811fd58f8a1f9ba54584921d7a8b6fce5110352",
+  "build_id": "0x5fb35273",
+  "functions_scanned": 1168,
+  "q_spills": 0,
+  "d_spills_total": 140,
+  "spills": [],
+  "spotlight_neon_functions": {
+    "z8_zf_grain_live_apply_tile_y_rows_clean_tee": {
+      "section": ".filmsim",
+      "va": "0x409c0318",
+      "size": 1052,
+      "insns": 263,
+      "q_spills": 0,
+      "d_spills": 0
+    },
+    "v71r7_copy_plane_smp": {
+      "section": ".v71r7_lut_core",
+      "va": "0x409df890",
+      "size": 372,
+      "insns": 93,
+      "q_spills": 0,
+      "d_spills": 0
+    },
+    "layer0_grade_nv12_planes_neon": {
+      "section": ".v71r7_lut_core",
+      "va": "0x409dfef4",
+      "size": 556,
+      "insns": 139,
+      "q_spills": 0,
+      "d_spills": 0
+    },
+    "grade_nv12_pair_neon_fast": {
+      "section": ".v71r7_lut_core",
+      "va": "0x409e0120",
+      "size": 468,
+      "insns": 117,
+      "q_spills": 0,
+      "d_spills": 0
+    },
+    "layer0_copy_plane_neon": {
+      "section": ".v71r7_lut_core",
+      "va": "0x409e02f4",
+      "size": 408,
+      "insns": 102,
+      "q_spills": 0,
+      "d_spills": 0
+    }
+  },
+  "by_section": {
+    ".text": {
+      "functions": 306,
+      "insns": 24640,
+      "q_spills": 0
+    },
+    ".live_extra": {
+      "functions": 10,
+      "insns": 572,
+      "q_spills": 0
+    },
+    ".filmsim": {
+      "functions": 338,
+      "insns": 39819,
+      "q_spills": 0
+    },
+    ".v71r7_lut_menu": {
+      "functions": 196,
+      "insns": 10882,
+      "q_spills": 0
+    },
+    ".live_shutter": {
+      "functions": 23,
+      "insns": 966,
+      "q_spills": 0
+    },
+    ".v71r7_lut_core": {
+      "functions": 295,
+      "insns": 16767,
+      "q_spills": 0
+    }
+  }
+}

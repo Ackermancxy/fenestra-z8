@@ -2,8 +2,8 @@
   "suite": "xm6_bridge_arm64_unicorn_final_main_v71r7",
   "version": "v71r7-lut-preview",
   "passed": true,
-  "main_sha256": "362ee2a5491859a762b35ed8459cf22c212ae5babb38915daa15e3b801533c8a",
-  "payload_elf_sha256": "65e0dba7f520a915228d0df2b0735420997f96e2e47bc65c7f06c28747d91816",
+  "main_sha256": "9be010efd0c1db2026857287717d5586577c23e5809f7c37c53ca949a562678b",
+  "payload_elf_sha256": "96fd53181b26b4e942ddb839d64d197fe5e64df42750951a76107246681a19e3",
   "checks_passed": 124,
   "checks_total": 124,
   "checks_by_group": {
@@ -44,9 +44,9 @@
   "slots_state_tunnel_verified": {
     "entry_va": "0x401fe200",
     "v68_lang_svc_va": "0x401ff0f4",
-    "trampoline_va": "0x409c715c",
-    "dispatch_va": "0x409c6fac",
-    "service_call_va": "0x409c6e94",
+    "trampoline_va": "0x409c72dc",
+    "dispatch_va": "0x409c712c",
+    "service_call_va": "0x409c7014",
     "svc_ret_va": "0x401a7898",
     "calls_executed_with_x19_x29_sp_conservation": 27,
     "op34_dormant_zero_allocs": true,
@@ -93,34 +93,35 @@
     }
   },
   "symbols_executed": {
-    "z8_xm6_bridge_init": "0x409eb01c",
-    "z8_xm6_core0_mailbox_idle": "0x409e74d0",
-    "z8_xm6_core0_hw_only_ready": "0x409e767c",
-    "z8_xm6_core0_hw_ready": "0x409e7798",
-    "z8_xm6_core0_arm_to_dsp32": "0x409e77ec",
-    "z8_xm6_dcache_civac": "0x409e798c",
-    "z8_xm6_fold_grain_seed": "0x409e7a40",
-    "z8_xm6_still_hdf": "0x409e7d98",
-    "z8_xm6_still_grain": "0x409e8744",
-    "z8_xm6_live_hdf_nv12": "0x409e8cc0",
-    "z8_xm6_preview_hdf_nv12": "0x409e92b0",
-    "z8_xm6_rgblut_arena_bytes": "0x409e92ec",
-    "z8_xm6_rgblut_nv16": "0x409e9318",
-    "z8_xm6_record_still_ok": "0x409e9ff0",
-    "z8_xm6_fill_status": "0x409ea034",
-    "z8_xm6_reset_breaker": "0x409ea1b0",
-    "z8_xm6_clear_live_soft_backoff": "0x409ea160",
-    "z8_xm6_release_ext_ws": "0x409e7b84",
-    "z8_xm6_run_diag": "0x409eb010",
-    "z8_xm6_run_diag_ex": "0x409ea240",
-    "xm6_bridge_done_cb": "0x409eb538",
-    "k_z8_xm6_ops": "0x409ebdd0",
-    "z8_fs_plat_alloc_class24_xm6": "0x409cd1cc",
-    "z8_fs_plat_alloc_class24_xm6_ops": "0x409ccfc0",
-    "filmsim_slots_svc_trampoline": "0x409c715c",
-    "filmsim_slots_svc_dispatch": "0x409c6fac",
-    "filmsim_runtime_service_call": "0x409c6e94",
-    "filmsim_ctx_get": "0x409c2cb8"
+    "z8_xm6_bridge_init": "0x409ead68",
+    "z8_xm6_core0_mailbox_idle": "0x409e7c64",
+    "z8_xm6_core0_hw_only_ready": "0x409e7e10",
+    "z8_xm6_core0_hw_ready": "0x409e7f2c",
+    "z8_xm6_core0_arm_to_dsp32": "0x409e80ec",
+    "z8_xm6_dcache_civac": "0x409e828c",
+    "z8_xm6_dcache_ivac": "0x409e8340",
+    "z8_xm6_fold_grain_seed": "0x409e83e0",
+    "z8_xm6_still_hdf": "0x409e8718",
+    "z8_xm6_still_grain": "0x409e8ec4",
+    "z8_xm6_live_hdf_nv12": "0x409e9330",
+    "z8_xm6_preview_hdf_nv12": "0x409e93cc",
+    "z8_xm6_rgblut_arena_bytes": "0x409e9c94",
+    "z8_xm6_rgblut_nv16": "0x409e9cc0",
+    "z8_xm6_record_still_ok": "0x409ea82c",
+    "z8_xm6_fill_status": "0x409ea870",
+    "z8_xm6_reset_breaker": "0x409ea9ec",
+    "z8_xm6_clear_live_soft_backoff": "0x409ea99c",
+    "z8_xm6_release_ext_ws": "0x409e8524",
+    "z8_xm6_run_diag": "0x409ead5c",
+    "z8_xm6_run_diag_ex": "0x40987054",
+    "xm6_bridge_done_cb": "0x409eb53c",
+    "k_z8_xm6_ops": "0x409ebe50",
+    "z8_fs_plat_alloc_class24_xm6": "0x409cda60",
+    "z8_fs_plat_alloc_class24_xm6_ops": "0x409cd854",
+    "filmsim_slots_svc_trampoline": "0x409c72dc",
+    "filmsim_slots_svc_dispatch": "0x409c712c",
+    "filmsim_runtime_service_call": "0x409c7014",
+    "filmsim_ctx_get": "0x409c2e54"
   },
   "rom_hooks_verified": {
     "0x40cb6d50": "IOMMU_GetArmBase",
@@ -172,10 +173,10 @@
     "diff_grain_sharp": 0,
     "diff_hdf_still": 0,
     "diff_hdf_live": 0,
-    "us_grain_exact": 29,
-    "us_grain_sharp": 44,
-    "us_hdf_still": 77,
-    "us_hdf_live": 105,
+    "us_grain_exact": 27,
+    "us_grain_sharp": 26,
+    "us_hdf_still": 33,
+    "us_hdf_live": 110,
     "dsp_status_last": 0,
     "reserved": [
       0,
@@ -196,7 +197,7 @@
     "xm6_still_ok": 1,
     "xm6_live_ok": 2,
     "xm6_fallback_cnt": 12,
-    "xm6_last_live_us": 32,
+    "xm6_last_live_us": 13,
     "xm6_reserved": 0
   },
   "checks": [
@@ -204,13 +205,13 @@
       "group": "A_hw_ready",
       "name": "init_ops_vtable_and_null_hw",
       "passed": true,
-      "detail": "ops=0x409ebdd0 hw=0x0"
+      "detail": "ops=0x409ebe50 hw=0x0"
     },
     {
       "group": "A_hw_ready",
       "name": "rodata_vtable_8_pointers_match",
       "passed": true,
-      "detail": "['0x409e7798', '0x409eb6ec', '0x409e7d98', '0x409e8744', '0x409e9ff0', '0x409e8244', '0x409e7a40', '0x409e9318']"
+      "detail": "['0x409e7f2c', '0x409eb74c', '0x409e8718', '0x409e8ec4', '0x409ea82c', '0x409e8a6c', '0x409e83e0', '0x409e9cc0']"
     },
     {
       "group": "A_hw_ready",
@@ -480,7 +481,7 @@
       "group": "C_happy",
       "name": "live_hdf_nv12_slot41_and_chunked_dcache",
       "passed": true,
-      "detail": "rc=1 ext=0xa0200000 ext_b=524288 dcache_calls=8 max_chunk=0x80000"
+      "detail": "rc=1 ext=0xa0200000 ext_b=524288 civac=5 ivac=2 max_chunk=0x80000"
     },
     {
       "group": "C_happy",
@@ -498,7 +499,7 @@
       "group": "C_happy",
       "name": "fill_status_counters_and_flags",
       "passed": true,
-      "detail": "status={'magic': 0, 'version': 0, 'bytes': 0, 'flags': 0, 'active_pc_sel': 0, 'xm6_hw_state': 2, 'xm6_runtime_flags': 3, 'xm6_last_err': 0, 'xm6_last_still_ms': 42, 'xm6_still_ok': 1, 'xm6_live_ok': 1, 'xm6_fallback_cnt': 0, 'xm6_last_live_us': 14, 'xm6_reserved': 0}"
+      "detail": "status={'magic': 0, 'version': 0, 'bytes': 0, 'flags': 0, 'active_pc_sel': 0, 'xm6_hw_state': 2, 'xm6_runtime_flags': 3, 'xm6_last_err': 0, 'xm6_last_still_ms': 42, 'xm6_still_ok': 1, 'xm6_live_ok': 1, 'xm6_fallback_cnt': 0, 'xm6_last_live_us': 54, 'xm6_reserved': 0}"
     },
     {
       "group": "C_happy",
@@ -540,7 +541,7 @@
       "group": "D_timeout_breaker",
       "name": "live_nv12_drained_timeout_soft_backoff_keeps_global_breaker_0",
       "passed": true,
-      "detail": "rc=-1 sleeps=37 dcache=8 brk=0 streak=1 backoff=117063703"
+      "detail": "rc=-1 sleeps=37 civac=5 ivac=2 brk=0 streak=1 backoff=63829249"
     },
     {
       "group": "D_timeout_breaker",
@@ -558,7 +559,7 @@
       "group": "D_timeout_breaker",
       "name": "live_hung_dma_minus2_trips_hard_breaker_and_reset_guard",
       "passed": true,
-      "detail": "rc=-2 sleeps=155 dcache=5 brk=1->1->0"
+      "detail": "rc=-2 sleeps=155 civac=5 ivac=0 brk=1->1->0"
     },
     {
       "group": "D_timeout_breaker",
@@ -858,13 +859,13 @@
       "group": "G_rgblut_and_spacer",
       "name": "class24_xm6_spacer_retry_success_order_and_flight",
       "passed": true,
-      "detail": "rc=1 timeline=[{'op': 'alloc', 'req': 2097152, 'handle': 1571553281, 'cpu': 53149171712, 'dma': 35969302528, 'actual': 2097152}, {'op': 'alloc', 'req': 2097152, 'handle': 1571553282, 'cpu': 53151268864, 'dma': 35971399680, 'actual': 2097152}, {'op': 'release', 'handle': 1571553281, 'cpu': 53149171712, 'dma': 35969302528, 'actual': 2097152, 'used': 2147483648}] flight=[{'tick': 7204197275, 'event': 20, 'core_flags': 1, 'seq': 1, 'a': 8781568, 'b': 2097152, 'c': 8782080, 'reserved': 0}]"
+      "detail": "rc=1 timeline=[{'op': 'alloc', 'req': 2097152, 'handle': 1571553281, 'cpu': 53149171712, 'dma': 35969302528, 'actual': 2097152}, {'op': 'alloc', 'req': 2097152, 'handle': 1571553282, 'cpu': 53151268864, 'dma': 35971399680, 'actual': 2097152}, {'op': 'release', 'handle': 1571553281, 'cpu': 53149171712, 'dma': 35969302528, 'actual': 2097152, 'used': 2147483648}] flight=[{'tick': 3864218850, 'event': 20, 'core_flags': 1, 'seq': 1, 'a': 8781568, 'b': 2097152, 'c': 8782080, 'reserved': 0}]"
     },
     {
       "group": "G_rgblut_and_spacer",
       "name": "class24_xm6_double_straddle_releases_both_and_fails_clean",
       "passed": true,
-      "detail": "rc=0 timeline=[{'op': 'alloc', 'req': 2097152, 'handle': 1571553297, 'cpu': 53149171712, 'dma': 35969302528, 'actual': 2097152}, {'op': 'alloc', 'req': 2097152, 'handle': 1571553298, 'cpu': 53686042624, 'dma': 36506173440, 'actual': 2097152}, {'op': 'release', 'handle': 1571553297, 'cpu': 53149171712, 'dma': 35969302528, 'actual': 2097152, 'used': 2147483648}, {'op': 'release', 'handle': 1571553298, 'cpu': 53686042624, 'dma': 36506173440, 'actual': 2097152, 'used': 2147483648}] flight=[{'tick': 7204211997, 'event': 20, 'core_flags': 0, 'seq': 1, 'a': 8781568, 'b': 2097152, 'c': 0, 'reserved': 0}]"
+      "detail": "rc=0 timeline=[{'op': 'alloc', 'req': 2097152, 'handle': 1571553297, 'cpu': 53149171712, 'dma': 35969302528, 'actual': 2097152}, {'op': 'alloc', 'req': 2097152, 'handle': 1571553298, 'cpu': 53686042624, 'dma': 36506173440, 'actual': 2097152}, {'op': 'release', 'handle': 1571553297, 'cpu': 53149171712, 'dma': 35969302528, 'actual': 2097152, 'used': 2147483648}, {'op': 'release', 'handle': 1571553298, 'cpu': 53686042624, 'dma': 36506173440, 'actual': 2097152, 'used': 2147483648}] flight=[{'tick': 3864233311, 'event': 20, 'core_flags': 0, 'seq': 1, 'a': 8781568, 'b': 2097152, 'c': 0, 'reserved': 0}]"
     },
     {
       "group": "G_rgblut_and_spacer",

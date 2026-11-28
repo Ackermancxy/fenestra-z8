@@ -1,0 +1,114 @@
+{
+  "passed": true,
+  "main_sha256": "042989ecfd3bae974d5fde94048392854903d49be5a85ec076a43f12fa439852",
+  "build_id": "0xd5886799",
+  "functions_scanned": 1342,
+  "q_spills": 0,
+  "d_spills_total": 140,
+  "spills": [],
+  "spotlight_neon_functions": {
+    "z8_zf_grain_live_apply_tile_y_rows_clean_tee": {
+      "section": ".filmsim",
+      "va": "0x409c0318",
+      "size": 1052,
+      "insns": 263,
+      "q_spills": 0,
+      "d_spills": 0,
+      "fmov": 1,
+      "umov": 0,
+      "smov": 0
+    },
+    "v71r7_copy_plane_smp": {
+      "section": ".v71r7_lut_core",
+      "va": "0x409df830",
+      "size": 360,
+      "insns": 90,
+      "q_spills": 0,
+      "d_spills": 0,
+      "fmov": 0,
+      "umov": 0,
+      "smov": 0
+    },
+    "layer0_grade_nv12_planes_neon": {
+      "section": ".v71r7_lut_core",
+      "va": "0x409dfe88",
+      "size": 496,
+      "insns": 124,
+      "q_spills": 0,
+      "d_spills": 0,
+      "fmov": 0,
+      "umov": 0,
+      "smov": 0
+    },
+    "grade_nv12_pair_direct_neon": {
+      "section": ".v71r7_lut_core",
+      "va": "0x409e0078",
+      "size": 344,
+      "insns": 86,
+      "q_spills": 0,
+      "d_spills": 0,
+      "fmov": 0,
+      "umov": 0,
+      "smov": 0
+    },
+    "layer0_copy_plane_neon": {
+      "section": ".v71r7_lut_core",
+      "va": "0x409e01d0",
+      "size": 408,
+      "insns": 102,
+      "q_spills": 0,
+      "d_spills": 0,
+      "fmov": 0,
+      "umov": 0,
+      "smov": 0
+    },
+    "z8_xm6_preview_hdf_nv12_begin_ex": {
+      "section": ".v71r7_lut_core",
+      "va": "0x409e97c4",
+      "size": 132,
+      "insns": 33,
+      "q_spills": 0,
+      "d_spills": 0,
+      "fmov": 0,
+      "umov": 0,
+      "smov": 0
+    }
+  },
+  "by_section": {
+    ".text": {
+      "functions": 454,
+      "insns": 25276,
+      "q_spills": 0
+    },
+    ".live_extra": {
+      "functions": 10,
+      "insns": 522,
+      "q_spills": 0
+    },
+    ".filmsim": {
+      "functions": 341,
+      "insns": 39945,
+      "q_spills": 0
+    },
+    ".v71r7_lut_menu": {
+      "functions": 205,
+      "insns": 11838,
+      "q_spills": 0
+    },
+    ".live_shutter": {
+      "functions": 23,
+      "insns": 966,
+      "q_spills": 0
+    },
+    ".v71r7_lut_core": {
+      "functions": 305,
+      "insns": 16676,
+      "q_spills": 0
+    },
+    ".stage3_overlay": {
+      "functions": 4,
+      "insns": 307,
+      "q_spills": 0
+    }
+  }
+}

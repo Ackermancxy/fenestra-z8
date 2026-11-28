@@ -2,16 +2,16 @@
   "suite": "6_pb_icon_arm64_final_main",
   "passed": true,
   "checks": 70,
-  "main_sha256": "fe3e7f2232c338c87fc23d388d439379451293bfc972d45a4a6a710cd9fa7530",
-  "pb_elf_sha256": "460bdc0e042d254f7b3586df0720250aaeefc0c2a6cd983006ad24fcbc77dd33",
+  "main_sha256": "9be010efd0c1db2026857287717d5586577c23e5809f7c37c53ca949a562678b",
+  "pb_elf_sha256": "bd109a707d6ca737eb5102885226bbcbdb8956b49aa3d5f2eb74873f1c95cce6",
   "hooks_verified": {
     "0x4063b958": [
       "BL",
-      "0x40196658"
+      "0x40196680"
     ],
     "0x40618be0": [
       "BL",
-      "0x401967b4"
+      "0x401967dc"
     ]
   },
   "valid_native_return_pages_verified": [

@@ -4,11 +4,11 @@
   "checks": 3,
   "live_audio_z8_pause_absent": true,
   "executed_directly_from_final_main": true,
-  "main_sha256": "fe3e7f2232c338c87fc23d388d439379451293bfc972d45a4a6a710cd9fa7530",
-  "elf_sha256": "aa53bedd09e1ebdf327b7476cf45e578a495bbe0f2a420da0e7ec63d0fb335d3",
+  "main_sha256": "9be010efd0c1db2026857287717d5586577c23e5809f7c37c53ca949a562678b",
+  "elf_sha256": "96fd53181b26b4e942ddb839d64d197fe5e64df42750951a76107246681a19e3",
   "symbols": {
-    "live_audio_step": "0x401e5ae8",
-    "live_audio_ready_step": "0x401e5f48"
+    "live_audio_step": "0x401e6108",
+    "live_audio_ready_step": "0x401e6528"
   },
   "cases": [
     {

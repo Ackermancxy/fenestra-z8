@@ -1,0 +1,2884 @@
+{
+  "suite": "v71r7r4_lut_preview_final",
+  "passed": true,
+  "checks_passed": 17,
+  "checks_total": 17,
+  "checks": {
+    "dram_v71r7r4_banks_and_build_id_verified": true,
+    "p1_boot_anchor_v12_metrics_and_zero_class24_dormant": true,
+    "p1_photo_menu_48_rows_row45_pixelshift_and_row47_select_lut": true,
+    "p1_submenu_0x5d6_select_warmfilm_activates_3d_lut": true,
+    "p1_fxphoto_cfg_written_crc32_warmfilm": true,
+    "p1_liveview_layer0_14_55mib_workspace_and_frames_processed": true,
+    "p1_still_jpeg_unified_stage0_lut_completed": true,
+    "p3_hangfix_movie_pool_suspend_releases_workspace_to_0b": true,
+    "p2_cold_reboot_auto_restores_warmfilm_and_layer0": true,
+    "p2_clear_no_lut_deactivates_frees_workspace_and_updates_cfg": true,
+    "p4_hw_mcu_power_off_sync_drains_active_bank_in_hw_to_0b": true,
+    "p4_hw_mcu_power_cancel_sync_reopens_gate_and_ev8_is_nonblocking": true,
+    "p5_active_ev8_nonblocking_keeps_standby_pause_and_frees_ws": true,
+    "p5_active_ev15_wake_resumes_layer0_filmsim_and_restores_boot_flag": true,
+    "proof_pngs_all_9_captured": true,
+    "zero_fxcrash_log_and_zero_watchdog_stalls": true,
+    "zero_z8_unknown_zero_z9_unknown_zero_panic_zero_stock_err": true
+  },
+  "main_sha256": "9be010efd0c1db2026857287717d5586577c23e5809f7c37c53ca949a562678b",
+  "build_id": "0x3492697",
+  "fenestra_shas": {
+    "portrait.wlm": "857a234dcafeec087bdcd01d6020f52e8638121e7513ee2b2cc6b78ec52d26b0",
+    "slotcard.wlm": "299a90e8706495d2bb47ba2431de980e93cdc9fa84f7c51d992f3b9176bc5d9f",
+    "filmsim.wlm": "259f58db7f859e808829214675a76a37320e43b0b91706202abfe0eb1dd3817e",
+    "livephoto.wlm": "65a92348b4a963641c21e6674f42347646595ee294007e05d2160f670ba855f8",
+    "lut.wlm": "596e37ccfd957b595500206dd3a22a278c50210bdfd5d6493ac6c4e65eaecee2",
+    "ZF_GRAIN.BIN": "99c70fa224b701d34621edd159be09b3536f00b45173ac07e57b12cdaa18433d",
+    "STARTUP-Z8.0": "2ec2832aba51a344eda779c13c4bbab56dde6ac82e270df276de7990cd477636"
+  },
+  "qemu_sha256": "1871edb13b11d518e443e50740680fcdc1d881342572cf2f0d855bffce70f8ce",
+  "err_nz_snapshots": {},
+  "z8_unknown_count": 0,
+  "z9_unknown_count": 0,
+  "panic_count": 0,
+  "proof_png_dir": "/home/ycx/fxfix/onemov/v71r7-lut-preview/verify_r17/qemu/runs/suite20_r17/proof_pngs",
+  "proof_pngs": [
+    "lut_01_photo_menu_row47_zh.png",
+    "lut_02_lut_categories_zh.png",
+    "lut_03_root_luts_list_zh.png",
+    "lut_04_lut_loaded_status_zh.png",
+    "lut_05_liveview_active.png",
+    "lut_06_movie_pool_suspended.png",
+    "lut_09_post_wake_active.png",
+    "lut_07_reboot_restored_status_zh.png",
+    "lut_08_cleared_no_lut_zh.png"
+  ],
+  "phase1_summary": {
+    "final_phase": "done",
+    "photo_menu_count": 48,
+    "seen_lv_workspace_bytes": 15253504,
+    "seen_lv_grades": 18,
+    "seen_lv_disp_sub": 17,
+    "lv_layer0": {
+      "magic_ok": true,
+      "size": 11512,
+      "metrics_version": 12,
+      "metrics_bytes": 416,
+      "hw_current": 1,
+      "active_banks_mask": 2,
+      "disp_calls": 20,
+      "disp_substituted": 17,
+      "disp_stock_pass": 3,
+      "disp_rejects": 0,
+      "vsync_ticks": 69,
+      "banks_retired": 16,
+      "enqueue_seen": 20,
+      "enqueue_copied": 18,
+      "grades": 18,
+      "grade_us": 3483,
+      "errors": 0,
+      "last_result": 0,
+      "pool_result": 1,
+      "online": 1,
+      "enabled": 1,
+      "display_ready": 1,
+      "mode_ok": 1,
+      "quarantined": 0,
+      "lut_bytes": 0,
+      "grid": 0,
+      "surface_bytes": 15253504,
+      "source_lag": 1,
+      "mismatch_y": 0,
+      "mismatch_uv": 0,
+      "mismatch_meta": 0,
+      "last_mismatch_row": 4294967295,
+      "step_bursts": 44,
+      "sentinel_status": 1,
+      "neon_active": 1,
+      "active_route": 0,
+      "lcd_substituted": 17,
+      "evf_substituted": 0,
+      "worker_cores": 2,
+      "last_copy_us": 226,
+      "last_lut_us": 3406,
+      "last_hdf_us": 0,
+      "last_grain_us": 0,
+      "last_clean_us": 72,
+      "live_reuse_hits": 0,
+      "live_reuse_misses": 18,
+      "smp_helpers_online": 2,
+      "force_retires": 0,
+      "power_off_calls": 0,
+      "power_cancel_calls": 0,
+      "power_before_mask": 0,
+      "power_after_mask": 0,
+      "power_closing": 0,
+      "ctx_pool_suspended": 0,
+      "stop_lifecycle": 0
+    },
+    "fxphoto_newest": {
+      "valid": true,
+      "version": 2,
+      "bytes": 96,
+      "generation": 1,
+      "enabled": 1,
+      "path_len": 13,
+      "path": "WarmFilm.cube",
+      "crc32": "0x8b3e8e56",
+      "crc_ok": true
+    },
+    "jpegs": [
+      {
+        "path": "DCIM/100NCZ_8/DSC_0001.JPG",
+        "bytes": 1192819,
+        "soi_eoi_ok": true,
+        "width": 8256,
+        "height": 5504,
+        "mean_rgb": [
+          108.24,
+          85.36,
+          55.18
+        ],
+        "r_minus_b": 53.06
+      }
+    ],
+    "pc_counts": {
+      "v71r7_photo_menu_boot_once": {
+        "pc": "0x40985020",
+        "total": 1,
+        "by_cpu": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_photo_menu_lookup_text": {
+        "pc": "0x40982674",
+        "total": 8,
+        "by_cpu": [
+          8,
+          0,
+          0,
+          0
+        ]
+      },
+      "photo_lut_entry": {
+        "pc": "0x40982a90",
+        "total": 1,
+        "by_cpu": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "photo_lut_refresh": {
+        "pc": "0x40982ccc",
+        "total": 138,
+        "by_cpu": [
+          138,
+          0,
+          0,
+          0
+        ]
+      },
+      "photo_lut_activate": {
+        "pc": "0x409839a8",
+        "total": 2,
+        "by_cpu": [
+          2,
+          0,
+          0,
+          0
+        ]
+      },
+      "photo_lut_exit": {
+        "pc": "0x40983874",
+        "total": 1,
+        "by_cpu": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_lut_prepare_from_buffer": {
+        "pc": "0x409de358",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_lut_stream_begin": {
+        "pc": "0x409ddb6c",
+        "total": 1,
+        "by_cpu": [
+          0,
+          0,
+          1,
+          0
+        ]
+      },
+      "v71r7_lut_stream_feed": {
+        "pc": "0x409ddc98",
+        "total": 2,
+        "by_cpu": [
+          0,
+          0,
+          2,
+          0
+        ]
+      },
+      "v71r7_lut_stream_commit": {
+        "pc": "0x409ddf44",
+        "total": 1,
+        "by_cpu": [
+          0,
+          0,
+          1,
+          0
+        ]
+      },
+      "v71r7_lut_apply_still_nv16": {
+        "pc": "0x409def44",
+        "total": 4,
+        "by_cpu": [
+          0,
+          0,
+          4,
+          0
+        ]
+      },
+      "v71r7_lut_apply_nv12": {
+        "pc": "0x409df6dc",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_lut_apply_nv12_rows": {
+        "pc": "0x409defa4",
+        "total": 18,
+        "by_cpu": [
+          0,
+          0,
+          18,
+          0
+        ]
+      },
+      "layer0_grade_nv12_planes_neon": {
+        "pc": "0x409dfdb0",
+        "total": 396,
+        "by_cpu": [
+          0,
+          0,
+          396,
+          0
+        ]
+      },
+      "layer0_grade_nv12_rows_neon": {
+        "pc": "0x409dc044",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_lut_build_direct_4mib_rows": {
+        "pc": "0x409df53c",
+        "total": 16,
+        "by_cpu": [
+          0,
+          0,
+          16,
+          0
+        ]
+      },
+      "direct_lut_build_cb": {
+        "pc": "0x409df688",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "layer0_fill_direct_4mib": {
+        "pc": "0x409dba98",
+        "total": 16,
+        "by_cpu": [
+          0,
+          0,
+          16,
+          0
+        ]
+      },
+      "grade_nv12_pair_direct_neon": {
+        "pc": "0x409dffa0",
+        "total": 6138,
+        "by_cpu": [
+          0,
+          0,
+          6138,
+          0
+        ]
+      },
+      "layer0_grade_nv12_pair_direct": {
+        "pc": "0x409dbcb8",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "nv12_stripe_cb": {
+        "pc": "0x409df268",
+        "total": 396,
+        "by_cpu": [
+          0,
+          0,
+          396,
+          0
+        ]
+      },
+      "v71r7_copy_plane_smp": {
+        "pc": "0x409df708",
+        "total": 54,
+        "by_cpu": [
+          0,
+          0,
+          54,
+          0
+        ]
+      },
+      "copy_plane_stripe_cb": {
+        "pc": "0x409df870",
+        "total": 162,
+        "by_cpu": [
+          0,
+          0,
+          162,
+          0
+        ]
+      },
+      "layer0_copy_plane_neon": {
+        "pc": "0x409e00f8",
+        "total": 162,
+        "by_cpu": [
+          0,
+          0,
+          162,
+          0
+        ]
+      },
+      "v71r7_smp_ensure_started": {
+        "pc": "0x409dc5a4",
+        "total": 76,
+        "by_cpu": [
+          0,
+          0,
+          76,
+          0
+        ]
+      },
+      "smp_el1_worker_task": {
+        "pc": "0x409dc83c",
+        "total": 2,
+        "by_cpu": [
+          2,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_smp_run_stripes": {
+        "pc": "0x409dcac4",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_smp_run_stripes_copy": {
+        "pc": "0x409dd598",
+        "total": 76,
+        "by_cpu": [
+          0,
+          0,
+          76,
+          0
+        ]
+      },
+      "v71r7_lut_clear_active": {
+        "pc": "0x409de450",
+        "total": 3,
+        "by_cpu": [
+          0,
+          0,
+          3,
+          0
+        ]
+      },
+      "v71r7_lut_ipc_service_call": {
+        "pc": "0x409854e0",
+        "total": 126,
+        "by_cpu": [
+          0,
+          0,
+          126,
+          0
+        ]
+      },
+      "v71r7_layer0_init": {
+        "pc": "0x40989d24",
+        "total": 2,
+        "by_cpu": [
+          2,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_layer0_worker_step": {
+        "pc": "0x409e25d0",
+        "total": 2191,
+        "by_cpu": [
+          0,
+          0,
+          2191,
+          0
+        ]
+      },
+      "v71r7_layer0_enqueue_hook_c": {
+        "pc": "0x409e05a4",
+        "total": 28,
+        "by_cpu": [
+          0,
+          28,
+          0,
+          0
+        ]
+      },
+      "v71r7_layer0_display_hook_c": {
+        "pc": "0x409e08c4",
+        "total": 28,
+        "by_cpu": [
+          0,
+          28,
+          0,
+          0
+        ]
+      },
+      "v71r7_layer0_vsync_hook_c": {
+        "pc": "0x409e1bf0",
+        "total": 427,
+        "by_cpu": [
+          427,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_layer0_pool_suspend": {
+        "pc": "0x409e209c",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_layer0_pool_resume": {
+        "pc": "0x409e23ec",
+        "total": 3128,
+        "by_cpu": [
+          3128,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_power_sync_hook_c": {
+        "pc": "0x409e257c",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_layer0_power_off_sync": {
+        "pc": "0x4098a4c0",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_layer0_power_cancel_sync": {
+        "pc": "0x4098a7c0",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "live_runtime_power_off_sync": {
+        "pc": "0x401fd7c0",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "live_runtime_standby_resume": {
+        "pc": "0x401fd98c",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "live_runtime_event": {
+        "pc": "0x401e23dc",
+        "total": 1,
+        "by_cpu": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "filmsim_runtime_pool_suspend": {
+        "pc": "0x409c3bc4",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "filmsim_runtime_pool_resume": {
+        "pc": "0x409c3f14",
+        "total": 3128,
+        "by_cpu": [
+          3128,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_neon_sentinel_probe_once": {
+        "pc": "0x409dc1d4",
+        "total": 4,
+        "by_cpu": [
+          0,
+          0,
+          4,
+          0
+        ]
+      },
+      "v71r7_watchdog_poll": {
+        "pc": "0x40989310",
+        "total": 628,
+        "by_cpu": [
+          0,
+          0,
+          628,
+          0
+        ]
+      }
+    }
+  },
+  "phase3_summary": {
+    "final_phase": "done",
+    "seen_pool_suspended": true,
+    "seen_pool_suspended_ws_bytes": 0,
+    "pc_counts": {
+      "v71r7_photo_menu_boot_once": {
+        "pc": "0x40985020",
+        "total": 1,
+        "by_cpu": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_photo_menu_lookup_text": {
+        "pc": "0x40982674",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "photo_lut_entry": {
+        "pc": "0x40982a90",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "photo_lut_refresh": {
+        "pc": "0x40982ccc",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "photo_lut_activate": {
+        "pc": "0x409839a8",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "photo_lut_exit": {
+        "pc": "0x40983874",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_lut_prepare_from_buffer": {
+        "pc": "0x409de358",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_lut_stream_begin": {
+        "pc": "0x409ddb6c",
+        "total": 1,
+        "by_cpu": [
+          0,
+          0,
+          1,
+          0
+        ]
+      },
+      "v71r7_lut_stream_feed": {
+        "pc": "0x409ddc98",
+        "total": 2,
+        "by_cpu": [
+          0,
+          0,
+          2,
+          0
+        ]
+      },
+      "v71r7_lut_stream_commit": {
+        "pc": "0x409ddf44",
+        "total": 1,
+        "by_cpu": [
+          0,
+          0,
+          1,
+          0
+        ]
+      },
+      "v71r7_lut_apply_still_nv16": {
+        "pc": "0x409def44",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_lut_apply_nv12": {
+        "pc": "0x409df6dc",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_lut_apply_nv12_rows": {
+        "pc": "0x409defa4",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "layer0_grade_nv12_planes_neon": {
+        "pc": "0x409dfdb0",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "layer0_grade_nv12_rows_neon": {
+        "pc": "0x409dc044",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_lut_build_direct_4mib_rows": {
+        "pc": "0x409df53c",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "direct_lut_build_cb": {
+        "pc": "0x409df688",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "layer0_fill_direct_4mib": {
+        "pc": "0x409dba98",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "grade_nv12_pair_direct_neon": {
+        "pc": "0x409dffa0",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "layer0_grade_nv12_pair_direct": {
+        "pc": "0x409dbcb8",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "nv12_stripe_cb": {
+        "pc": "0x409df268",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_copy_plane_smp": {
+        "pc": "0x409df708",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "copy_plane_stripe_cb": {
+        "pc": "0x409df870",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "layer0_copy_plane_neon": {
+        "pc": "0x409e00f8",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_smp_ensure_started": {
+        "pc": "0x409dc5a4",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "smp_el1_worker_task": {
+        "pc": "0x409dc83c",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_smp_run_stripes": {
+        "pc": "0x409dcac4",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_smp_run_stripes_copy": {
+        "pc": "0x409dd598",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_lut_clear_active": {
+        "pc": "0x409de450",
+        "total": 2,
+        "by_cpu": [
+          0,
+          0,
+          2,
+          0
+        ]
+      },
+      "v71r7_lut_ipc_service_call": {
+        "pc": "0x409854e0",
+        "total": 45,
+        "by_cpu": [
+          0,
+          0,
+          45,
+          0
+        ]
+      },
+      "v71r7_layer0_init": {
+        "pc": "0x40989d24",
+        "total": 2,
+        "by_cpu": [
+          2,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_layer0_worker_step": {
+        "pc": "0x409e25d0",
+        "total": 6774,
+        "by_cpu": [
+          0,
+          0,
+          6774,
+          0
+        ]
+      },
+      "v71r7_layer0_enqueue_hook_c": {
+        "pc": "0x409e05a4",
+        "total": 2,
+        "by_cpu": [
+          0,
+          2,
+          0,
+          0
+        ]
+      },
+      "v71r7_layer0_display_hook_c": {
+        "pc": "0x409e08c4",
+        "total": 2,
+        "by_cpu": [
+          0,
+          2,
+          0,
+          0
+        ]
+      },
+      "v71r7_layer0_vsync_hook_c": {
+        "pc": "0x409e1bf0",
+        "total": 272,
+        "by_cpu": [
+          272,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_layer0_pool_suspend": {
+        "pc": "0x409e209c",
+        "total": 1,
+        "by_cpu": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_layer0_pool_resume": {
+        "pc": "0x409e23ec",
+        "total": 966,
+        "by_cpu": [
+          966,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_power_sync_hook_c": {
+        "pc": "0x409e257c",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_layer0_power_off_sync": {
+        "pc": "0x4098a4c0",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_layer0_power_cancel_sync": {
+        "pc": "0x4098a7c0",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "live_runtime_power_off_sync": {
+        "pc": "0x401fd7c0",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "live_runtime_standby_resume": {
+        "pc": "0x401fd98c",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "live_runtime_event": {
+        "pc": "0x401e23dc",
+        "total": 1,
+        "by_cpu": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "filmsim_runtime_pool_suspend": {
+        "pc": "0x409c3bc4",
+        "total": 1,
+        "by_cpu": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "filmsim_runtime_pool_resume": {
+        "pc": "0x409c3f14",
+        "total": 966,
+        "by_cpu": [
+          966,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_neon_sentinel_probe_once": {
+        "pc": "0x409dc1d4",
+        "total": 2,
+        "by_cpu": [
+          0,
+          0,
+          2,
+          0
+        ]
+      },
+      "v71r7_watchdog_poll": {
+        "pc": "0x40989310",
+        "total": 224,
+        "by_cpu": [
+          0,
+          0,
+          224,
+          0
+        ]
+      }
+    }
+  },
+  "phase4_hw_mcu_standby_summary": {
+    "final_phase": "done",
+    "grades_before_standby": 19,
+    "active_banks_mask_before_standby": 2,
+    "standby_layer0": {
+      "magic_ok": true,
+      "size": 11512,
+      "metrics_version": 12,
+      "metrics_bytes": 416,
+      "hw_current": -1,
+      "active_banks_mask": 0,
+      "disp_calls": 23,
+      "disp_substituted": 17,
+      "disp_stock_pass": 5,
+      "disp_rejects": 0,
+      "vsync_ticks": 196,
+      "banks_retired": 17,
+      "enqueue_seen": 22,
+      "enqueue_copied": 19,
+      "grades": 19,
+      "grade_us": 3522,
+      "errors": 0,
+      "last_result": 4,
+      "pool_result": 1,
+      "online": 1,
+      "enabled": 0,
+      "display_ready": 0,
+      "mode_ok": 0,
+      "quarantined": 0,
+      "lut_bytes": 0,
+      "grid": 0,
+      "surface_bytes": 0,
+      "source_lag": 1,
+      "mismatch_y": 0,
+      "mismatch_uv": 0,
+      "mismatch_meta": 1,
+      "last_mismatch_row": 4294967295,
+      "step_bursts": 229,
+      "sentinel_status": 1,
+      "neon_active": 1,
+      "active_route": 4294967295,
+      "lcd_substituted": 17,
+      "evf_substituted": 0,
+      "worker_cores": 2,
+      "last_copy_us": 226,
+      "last_lut_us": 3446,
+      "last_hdf_us": 0,
+      "last_grain_us": 0,
+      "last_clean_us": 72,
+      "live_reuse_hits": 0,
+      "live_reuse_misses": 19,
+      "smp_helpers_online": 2,
+      "force_retires": 1,
+      "power_off_calls": 1,
+      "power_cancel_calls": 0,
+      "power_before_mask": 0,
+      "power_after_mask": 0,
+      "power_closing": 1,
+      "ctx_pool_suspended": 1,
+      "stop_lifecycle": 0
+    },
+    "standby_anchor": {
+      "magic": "0x56373137",
+      "magic_ok": true,
+      "flags": "0x2",
+      "neon_disabled": false,
+      "pool_suspended": true,
+      "lut_active": false,
+      "wysiwyg_active": false,
+      "lut_core_ctx": "0xa10f26370",
+      "layer0_ctx": "0xa10d827d0",
+      "menu_ctx": "0xa10d78d40",
+      "output_permit": 5,
+      "active_generation": 1799,
+      "lut_master_on": 1,
+      "lut_stage_mask": 7,
+      "lut_cfg_set": 1
+    },
+    "standby_ui_rt": {
+      "ui_shutdown": 0,
+      "ui_usb": 0,
+      "ui_standby_kept": 1,
+      "ui_standby_pause": 1,
+      "ui_c64_saved_photo_pc": 0,
+      "ui_c64_saved_video_pc": 0,
+      "rt_shutdown": 0,
+      "rt_flag_req": 2,
+      "rt_flag_n": 64,
+      "rt_flag_parks": 1,
+      "rt_flag_restores": 0,
+      "rt_flag_err": 0,
+      "rt_standby_pause": 1
+    },
+    "mcu_on_layer0": {
+      "magic_ok": true,
+      "size": 11512,
+      "metrics_version": 12,
+      "metrics_bytes": 416,
+      "hw_current": -1,
+      "active_banks_mask": 0,
+      "disp_calls": 23,
+      "disp_substituted": 17,
+      "disp_stock_pass": 5,
+      "disp_rejects": 0,
+      "vsync_ticks": 196,
+      "banks_retired": 17,
+      "enqueue_seen": 22,
+      "enqueue_copied": 19,
+      "grades": 19,
+      "grade_us": 3522,
+      "errors": 0,
+      "last_result": 4,
+      "pool_result": 1,
+      "online": 1,
+      "enabled": 0,
+      "display_ready": 0,
+      "mode_ok": 0,
+      "quarantined": 0,
+      "lut_bytes": 0,
+      "grid": 0,
+      "surface_bytes": 0,
+      "source_lag": 1,
+      "mismatch_y": 0,
+      "mismatch_uv": 0,
+      "mismatch_meta": 1,
+      "last_mismatch_row": 4294967295,
+      "step_bursts": 229,
+      "sentinel_status": 1,
+      "neon_active": 1,
+      "active_route": 4294967295,
+      "lcd_substituted": 17,
+      "evf_substituted": 0,
+      "worker_cores": 2,
+      "last_copy_us": 226,
+      "last_lut_us": 3446,
+      "last_hdf_us": 0,
+      "last_grain_us": 0,
+      "last_clean_us": 72,
+      "live_reuse_hits": 0,
+      "live_reuse_misses": 19,
+      "smp_helpers_online": 2,
+      "force_retires": 1,
+      "power_off_calls": 1,
+      "power_cancel_calls": 1,
+      "power_before_mask": 0,
+      "power_after_mask": 0,
+      "power_closing": 0,
+      "ctx_pool_suspended": 1,
+      "stop_lifecycle": 0
+    },
+    "mcu_on_ui_rt": {
+      "ui_shutdown": 0,
+      "ui_usb": 0,
+      "ui_standby_kept": 1,
+      "ui_standby_pause": 1,
+      "ui_c64_saved_photo_pc": 0,
+      "ui_c64_saved_video_pc": 0,
+      "rt_shutdown": 0,
+      "rt_flag_req": 2,
+      "rt_flag_n": 64,
+      "rt_flag_parks": 1,
+      "rt_flag_restores": 0,
+      "rt_flag_err": 0,
+      "rt_standby_pause": 1
+    },
+    "mcu_on_flight_events": {
+      "BOOT": 1,
+      "PREVIEW_ROUTE_SWITCH": 4,
+      "L0_WYSIWYG": 1,
+      "POOL_SUSPEND": 1,
+      "PREVIEW_POWER_OFF": 1,
+      "POWER_CANCEL": 1
+    },
+    "pc_counts": {
+      "v71r7_photo_menu_boot_once": {
+        "pc": "0x40985020",
+        "total": 1,
+        "by_cpu": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_photo_menu_lookup_text": {
+        "pc": "0x40982674",
+        "total": 1,
+        "by_cpu": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "photo_lut_entry": {
+        "pc": "0x40982a90",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "photo_lut_refresh": {
+        "pc": "0x40982ccc",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "photo_lut_activate": {
+        "pc": "0x409839a8",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "photo_lut_exit": {
+        "pc": "0x40983874",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_lut_prepare_from_buffer": {
+        "pc": "0x409de358",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_lut_stream_begin": {
+        "pc": "0x409ddb6c",
+        "total": 2,
+        "by_cpu": [
+          0,
+          0,
+          2,
+          0
+        ]
+      },
+      "v71r7_lut_stream_feed": {
+        "pc": "0x409ddc98",
+        "total": 4,
+        "by_cpu": [
+          0,
+          0,
+          4,
+          0
+        ]
+      },
+      "v71r7_lut_stream_commit": {
+        "pc": "0x409ddf44",
+        "total": 2,
+        "by_cpu": [
+          0,
+          0,
+          2,
+          0
+        ]
+      },
+      "v71r7_lut_apply_still_nv16": {
+        "pc": "0x409def44",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_lut_apply_nv12": {
+        "pc": "0x409df6dc",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_lut_apply_nv12_rows": {
+        "pc": "0x409defa4",
+        "total": 19,
+        "by_cpu": [
+          0,
+          0,
+          19,
+          0
+        ]
+      },
+      "layer0_grade_nv12_planes_neon": {
+        "pc": "0x409dfdb0",
+        "total": 418,
+        "by_cpu": [
+          0,
+          0,
+          418,
+          0
+        ]
+      },
+      "layer0_grade_nv12_rows_neon": {
+        "pc": "0x409dc044",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_lut_build_direct_4mib_rows": {
+        "pc": "0x409df53c",
+        "total": 16,
+        "by_cpu": [
+          0,
+          0,
+          16,
+          0
+        ]
+      },
+      "direct_lut_build_cb": {
+        "pc": "0x409df688",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "layer0_fill_direct_4mib": {
+        "pc": "0x409dba98",
+        "total": 16,
+        "by_cpu": [
+          0,
+          0,
+          16,
+          0
+        ]
+      },
+      "grade_nv12_pair_direct_neon": {
+        "pc": "0x409dffa0",
+        "total": 6479,
+        "by_cpu": [
+          0,
+          0,
+          6479,
+          0
+        ]
+      },
+      "layer0_grade_nv12_pair_direct": {
+        "pc": "0x409dbcb8",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "nv12_stripe_cb": {
+        "pc": "0x409df268",
+        "total": 418,
+        "by_cpu": [
+          0,
+          0,
+          418,
+          0
+        ]
+      },
+      "v71r7_copy_plane_smp": {
+        "pc": "0x409df708",
+        "total": 57,
+        "by_cpu": [
+          0,
+          0,
+          57,
+          0
+        ]
+      },
+      "copy_plane_stripe_cb": {
+        "pc": "0x409df870",
+        "total": 171,
+        "by_cpu": [
+          0,
+          0,
+          171,
+          0
+        ]
+      },
+      "layer0_copy_plane_neon": {
+        "pc": "0x409e00f8",
+        "total": 171,
+        "by_cpu": [
+          0,
+          0,
+          171,
+          0
+        ]
+      },
+      "v71r7_smp_ensure_started": {
+        "pc": "0x409dc5a4",
+        "total": 76,
+        "by_cpu": [
+          0,
+          0,
+          76,
+          0
+        ]
+      },
+      "smp_el1_worker_task": {
+        "pc": "0x409dc83c",
+        "total": 2,
+        "by_cpu": [
+          2,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_smp_run_stripes": {
+        "pc": "0x409dcac4",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_smp_run_stripes_copy": {
+        "pc": "0x409dd598",
+        "total": 76,
+        "by_cpu": [
+          0,
+          0,
+          76,
+          0
+        ]
+      },
+      "v71r7_lut_clear_active": {
+        "pc": "0x409de450",
+        "total": 1322,
+        "by_cpu": [
+          0,
+          0,
+          1322,
+          0
+        ]
+      },
+      "v71r7_lut_ipc_service_call": {
+        "pc": "0x409854e0",
+        "total": 62,
+        "by_cpu": [
+          0,
+          0,
+          62,
+          0
+        ]
+      },
+      "v71r7_layer0_init": {
+        "pc": "0x40989d24",
+        "total": 2,
+        "by_cpu": [
+          2,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_layer0_worker_step": {
+        "pc": "0x409e25d0",
+        "total": 6109,
+        "by_cpu": [
+          0,
+          0,
+          6109,
+          0
+        ]
+      },
+      "v71r7_layer0_enqueue_hook_c": {
+        "pc": "0x409e05a4",
+        "total": 23,
+        "by_cpu": [
+          0,
+          23,
+          0,
+          0
+        ]
+      },
+      "v71r7_layer0_display_hook_c": {
+        "pc": "0x409e08c4",
+        "total": 23,
+        "by_cpu": [
+          0,
+          23,
+          0,
+          0
+        ]
+      },
+      "v71r7_layer0_vsync_hook_c": {
+        "pc": "0x409e1bf0",
+        "total": 196,
+        "by_cpu": [
+          196,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_layer0_pool_suspend": {
+        "pc": "0x409e209c",
+        "total": 1,
+        "by_cpu": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_layer0_pool_resume": {
+        "pc": "0x409e23ec",
+        "total": 2196,
+        "by_cpu": [
+          2196,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_power_sync_hook_c": {
+        "pc": "0x409e257c",
+        "total": 2,
+        "by_cpu": [
+          2,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_layer0_power_off_sync": {
+        "pc": "0x4098a4c0",
+        "total": 1,
+        "by_cpu": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_layer0_power_cancel_sync": {
+        "pc": "0x4098a7c0",
+        "total": 1,
+        "by_cpu": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "live_runtime_power_off_sync": {
+        "pc": "0x401fd7c0",
+        "total": 2,
+        "by_cpu": [
+          2,
+          0,
+          0,
+          0
+        ]
+      },
+      "live_runtime_standby_resume": {
+        "pc": "0x401fd98c",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "live_runtime_event": {
+        "pc": "0x401e23dc",
+        "total": 1,
+        "by_cpu": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "filmsim_runtime_pool_suspend": {
+        "pc": "0x409c3bc4",
+        "total": 1,
+        "by_cpu": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "filmsim_runtime_pool_resume": {
+        "pc": "0x409c3f14",
+        "total": 2196,
+        "by_cpu": [
+          2196,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_neon_sentinel_probe_once": {
+        "pc": "0x409dc1d4",
+        "total": 4,
+        "by_cpu": [
+          0,
+          0,
+          4,
+          0
+        ]
+      },
+      "v71r7_watchdog_poll": {
+        "pc": "0x40989310",
+        "total": 296,
+        "by_cpu": [
+          0,
+          0,
+          296,
+          0
+        ]
+      }
+    }
+  },
+  "phase5_active_ev15_resume_summary": {
+    "final_phase": "done",
+    "grades_before_standby": 19,
+    "ev8_layer0_surface_bytes": 0,
+    "ev8_ui_rt": {
+      "ui_shutdown": 0,
+      "ui_usb": 0,
+      "ui_standby_kept": 1,
+      "ui_standby_pause": 1,
+      "ui_c64_saved_photo_pc": 0,
+      "ui_c64_saved_video_pc": 0,
+      "rt_shutdown": 0,
+      "rt_flag_req": 2,
+      "rt_flag_n": 64,
+      "rt_flag_parks": 1,
+      "rt_flag_restores": 0,
+      "rt_flag_err": 0,
+      "rt_standby_pause": 1
+    },
+    "wake_layer0": {
+      "magic_ok": true,
+      "size": 11512,
+      "metrics_version": 12,
+      "metrics_bytes": 416,
+      "hw_current": 0,
+      "active_banks_mask": 1,
+      "disp_calls": 31,
+      "disp_substituted": 18,
+      "disp_stock_pass": 11,
+      "disp_rejects": 0,
+      "vsync_ticks": 355,
+      "banks_retired": 17,
+      "enqueue_seen": 26,
+      "enqueue_copied": 21,
+      "grades": 21,
+      "grade_us": 3742,
+      "errors": 0,
+      "last_result": 0,
+      "pool_result": 1,
+      "online": 1,
+      "enabled": 1,
+      "display_ready": 1,
+      "mode_ok": 1,
+      "quarantined": 0,
+      "lut_bytes": 0,
+      "grid": 0,
+      "surface_bytes": 15253504,
+      "source_lag": 1,
+      "mismatch_y": 0,
+      "mismatch_uv": 0,
+      "mismatch_meta": 1,
+      "last_mismatch_row": 4294967295,
+      "step_bursts": 192,
+      "sentinel_status": 1,
+      "neon_active": 1,
+      "active_route": 0,
+      "lcd_substituted": 18,
+      "evf_substituted": 0,
+      "worker_cores": 2,
+      "last_copy_us": 226,
+      "last_lut_us": 3642,
+      "last_hdf_us": 0,
+      "last_grain_us": 0,
+      "last_clean_us": 95,
+      "live_reuse_hits": 0,
+      "live_reuse_misses": 21,
+      "smp_helpers_online": 2,
+      "force_retires": 0,
+      "power_off_calls": 1,
+      "power_cancel_calls": 1,
+      "power_before_mask": 2,
+      "power_after_mask": 2,
+      "power_closing": 0,
+      "ctx_pool_suspended": 0,
+      "stop_lifecycle": 0
+    },
+    "wake_anchor": {
+      "magic": "0x56373137",
+      "magic_ok": true,
+      "flags": "0x4",
+      "neon_disabled": false,
+      "pool_suspended": false,
+      "lut_active": true,
+      "wysiwyg_active": false,
+      "lut_core_ctx": "0xa10f26380",
+      "layer0_ctx": "0xa10d827d0",
+      "menu_ctx": "0xa10d78d40",
+      "output_permit": 7,
+      "active_generation": 1454,
+      "lut_master_on": 1,
+      "lut_stage_mask": 7,
+      "lut_cfg_set": 1
+    },
+    "wake_ui_rt": {
+      "ui_shutdown": 0,
+      "ui_usb": 0,
+      "ui_standby_kept": 1,
+      "ui_standby_pause": 0,
+      "ui_c64_saved_photo_pc": 0,
+      "ui_c64_saved_video_pc": 0,
+      "rt_shutdown": 0,
+      "rt_flag_req": 0,
+      "rt_flag_n": 0,
+      "rt_flag_parks": 1,
+      "rt_flag_restores": 1,
+      "rt_flag_err": 0,
+      "rt_standby_pause": 0
+    },
+    "wake_flight_events": {
+      "BOOT": 1,
+      "PREVIEW_ROUTE_SWITCH": 3,
+      "L0_WYSIWYG": 1,
+      "POOL_SUSPEND": 3,
+      "PREVIEW_POWER_OFF": 1,
+      "POWER_CANCEL": 1,
+      "POOL_RESUME": 1
+    },
+    "pc_counts": {
+      "v71r7_photo_menu_boot_once": {
+        "pc": "0x40985020",
+        "total": 1,
+        "by_cpu": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_photo_menu_lookup_text": {
+        "pc": "0x40982674",
+        "total": 1,
+        "by_cpu": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "photo_lut_entry": {
+        "pc": "0x40982a90",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "photo_lut_refresh": {
+        "pc": "0x40982ccc",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "photo_lut_activate": {
+        "pc": "0x409839a8",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "photo_lut_exit": {
+        "pc": "0x40983874",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_lut_prepare_from_buffer": {
+        "pc": "0x409de358",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_lut_stream_begin": {
+        "pc": "0x409ddb6c",
+        "total": 2,
+        "by_cpu": [
+          0,
+          0,
+          2,
+          0
+        ]
+      },
+      "v71r7_lut_stream_feed": {
+        "pc": "0x409ddc98",
+        "total": 4,
+        "by_cpu": [
+          0,
+          0,
+          4,
+          0
+        ]
+      },
+      "v71r7_lut_stream_commit": {
+        "pc": "0x409ddf44",
+        "total": 2,
+        "by_cpu": [
+          0,
+          0,
+          2,
+          0
+        ]
+      },
+      "v71r7_lut_apply_still_nv16": {
+        "pc": "0x409def44",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_lut_apply_nv12": {
+        "pc": "0x409df6dc",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_lut_apply_nv12_rows": {
+        "pc": "0x409defa4",
+        "total": 21,
+        "by_cpu": [
+          0,
+          0,
+          21,
+          0
+        ]
+      },
+      "layer0_grade_nv12_planes_neon": {
+        "pc": "0x409dfdb0",
+        "total": 462,
+        "by_cpu": [
+          0,
+          0,
+          462,
+          0
+        ]
+      },
+      "layer0_grade_nv12_rows_neon": {
+        "pc": "0x409dc044",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_lut_build_direct_4mib_rows": {
+        "pc": "0x409df53c",
+        "total": 32,
+        "by_cpu": [
+          0,
+          0,
+          32,
+          0
+        ]
+      },
+      "direct_lut_build_cb": {
+        "pc": "0x409df688",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "layer0_fill_direct_4mib": {
+        "pc": "0x409dba98",
+        "total": 32,
+        "by_cpu": [
+          0,
+          0,
+          32,
+          0
+        ]
+      },
+      "grade_nv12_pair_direct_neon": {
+        "pc": "0x409dffa0",
+        "total": 7161,
+        "by_cpu": [
+          0,
+          0,
+          7161,
+          0
+        ]
+      },
+      "layer0_grade_nv12_pair_direct": {
+        "pc": "0x409dbcb8",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "nv12_stripe_cb": {
+        "pc": "0x409df268",
+        "total": 462,
+        "by_cpu": [
+          0,
+          0,
+          462,
+          0
+        ]
+      },
+      "v71r7_copy_plane_smp": {
+        "pc": "0x409df708",
+        "total": 63,
+        "by_cpu": [
+          0,
+          0,
+          63,
+          0
+        ]
+      },
+      "copy_plane_stripe_cb": {
+        "pc": "0x409df870",
+        "total": 189,
+        "by_cpu": [
+          0,
+          0,
+          189,
+          0
+        ]
+      },
+      "layer0_copy_plane_neon": {
+        "pc": "0x409e00f8",
+        "total": 189,
+        "by_cpu": [
+          0,
+          0,
+          189,
+          0
+        ]
+      },
+      "v71r7_smp_ensure_started": {
+        "pc": "0x409dc5a4",
+        "total": 84,
+        "by_cpu": [
+          0,
+          0,
+          84,
+          0
+        ]
+      },
+      "smp_el1_worker_task": {
+        "pc": "0x409dc83c",
+        "total": 2,
+        "by_cpu": [
+          2,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_smp_run_stripes": {
+        "pc": "0x409dcac4",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_smp_run_stripes_copy": {
+        "pc": "0x409dd598",
+        "total": 84,
+        "by_cpu": [
+          0,
+          0,
+          84,
+          0
+        ]
+      },
+      "v71r7_lut_clear_active": {
+        "pc": "0x409de450",
+        "total": 726,
+        "by_cpu": [
+          0,
+          0,
+          726,
+          0
+        ]
+      },
+      "v71r7_lut_ipc_service_call": {
+        "pc": "0x409854e0",
+        "total": 56,
+        "by_cpu": [
+          0,
+          0,
+          56,
+          0
+        ]
+      },
+      "v71r7_layer0_init": {
+        "pc": "0x40989d24",
+        "total": 2,
+        "by_cpu": [
+          2,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_layer0_worker_step": {
+        "pc": "0x409e25d0",
+        "total": 6130,
+        "by_cpu": [
+          0,
+          0,
+          6130,
+          0
+        ]
+      },
+      "v71r7_layer0_enqueue_hook_c": {
+        "pc": "0x409e05a4",
+        "total": 31,
+        "by_cpu": [
+          0,
+          31,
+          0,
+          0
+        ]
+      },
+      "v71r7_layer0_display_hook_c": {
+        "pc": "0x409e08c4",
+        "total": 31,
+        "by_cpu": [
+          0,
+          31,
+          0,
+          0
+        ]
+      },
+      "v71r7_layer0_vsync_hook_c": {
+        "pc": "0x409e1bf0",
+        "total": 355,
+        "by_cpu": [
+          355,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_layer0_pool_suspend": {
+        "pc": "0x409e209c",
+        "total": 1,
+        "by_cpu": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_layer0_pool_resume": {
+        "pc": "0x409e23ec",
+        "total": 1973,
+        "by_cpu": [
+          1973,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_power_sync_hook_c": {
+        "pc": "0x409e257c",
+        "total": 2,
+        "by_cpu": [
+          2,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_layer0_power_off_sync": {
+        "pc": "0x4098a4c0",
+        "total": 1,
+        "by_cpu": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_layer0_power_cancel_sync": {
+        "pc": "0x4098a7c0",
+        "total": 1,
+        "by_cpu": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "live_runtime_power_off_sync": {
+        "pc": "0x401fd7c0",
+        "total": 2,
+        "by_cpu": [
+          2,
+          0,
+          0,
+          0
+        ]
+      },
+      "live_runtime_standby_resume": {
+        "pc": "0x401fd98c",
+        "total": 1,
+        "by_cpu": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "live_runtime_event": {
+        "pc": "0x401e23dc",
+        "total": 2,
+        "by_cpu": [
+          2,
+          0,
+          0,
+          0
+        ]
+      },
+      "filmsim_runtime_pool_suspend": {
+        "pc": "0x409c3bc4",
+        "total": 1,
+        "by_cpu": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "filmsim_runtime_pool_resume": {
+        "pc": "0x409c3f14",
+        "total": 1973,
+        "by_cpu": [
+          1973,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_neon_sentinel_probe_once": {
+        "pc": "0x409dc1d4",
+        "total": 4,
+        "by_cpu": [
+          0,
+          0,
+          4,
+          0
+        ]
+      },
+      "v71r7_watchdog_poll": {
+        "pc": "0x40989310",
+        "total": 268,
+        "by_cpu": [
+          0,
+          0,
+          268,
+          0
+        ]
+      }
+    }
+  },
+  "phase2_summary": {
+    "final_phase": "done",
+    "seen_lut_active": true,
+    "seen_lv_workspace_bytes": 15253504,
+    "fxphoto_oldest": {
+      "valid": true,
+      "version": 2,
+      "bytes": 96,
+      "generation": 1,
+      "enabled": 1,
+      "path_len": 13,
+      "path": "WarmFilm.cube",
+      "crc32": "0x8b3e8e56",
+      "crc_ok": true
+    },
+    "fxphoto_newest": {
+      "valid": true,
+      "version": 2,
+      "bytes": 96,
+      "generation": 2,
+      "enabled": 0,
+      "path_len": 0,
+      "path": "",
+      "crc32": "0xd22803bb",
+      "crc_ok": true
+    },
+    "cleared_layer0": {
+      "magic_ok": true,
+      "size": 11512,
+      "metrics_version": 12,
+      "metrics_bytes": 416,
+      "hw_current": -1,
+      "active_banks_mask": 0,
+      "disp_calls": 2,
+      "disp_substituted": 0,
+      "disp_stock_pass": 2,
+      "disp_rejects": 0,
+      "vsync_ticks": 109,
+      "banks_retired": 0,
+      "enqueue_seen": 1,
+      "enqueue_copied": 0,
+      "grades": 0,
+      "grade_us": 0,
+      "errors": 0,
+      "last_result": 0,
+      "pool_result": 1,
+      "online": 1,
+      "enabled": 0,
+      "display_ready": 0,
+      "mode_ok": 0,
+      "quarantined": 0,
+      "lut_bytes": 0,
+      "grid": 0,
+      "surface_bytes": 0,
+      "source_lag": 1,
+      "mismatch_y": 0,
+      "mismatch_uv": 0,
+      "mismatch_meta": 0,
+      "last_mismatch_row": 4294967295,
+      "step_bursts": 114,
+      "sentinel_status": 1,
+      "neon_active": 0,
+      "active_route": 4294967295,
+      "lcd_substituted": 0,
+      "evf_substituted": 0,
+      "worker_cores": 0,
+      "last_copy_us": 0,
+      "last_lut_us": 0,
+      "last_hdf_us": 0,
+      "last_grain_us": 0,
+      "last_clean_us": 0,
+      "live_reuse_hits": 0,
+      "live_reuse_misses": 0,
+      "smp_helpers_online": 0,
+      "force_retires": 0,
+      "power_off_calls": 0,
+      "power_cancel_calls": 0,
+      "power_before_mask": 0,
+      "power_after_mask": 0,
+      "power_closing": 0,
+      "ctx_pool_suspended": 0,
+      "stop_lifecycle": 0
+    },
+    "pc_counts": {
+      "v71r7_photo_menu_boot_once": {
+        "pc": "0x40985020",
+        "total": 1,
+        "by_cpu": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_photo_menu_lookup_text": {
+        "pc": "0x40982674",
+        "total": 6,
+        "by_cpu": [
+          6,
+          0,
+          0,
+          0
+        ]
+      },
+      "photo_lut_entry": {
+        "pc": "0x40982a90",
+        "total": 1,
+        "by_cpu": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "photo_lut_refresh": {
+        "pc": "0x40982ccc",
+        "total": 68,
+        "by_cpu": [
+          68,
+          0,
+          0,
+          0
+        ]
+      },
+      "photo_lut_activate": {
+        "pc": "0x409839a8",
+        "total": 1,
+        "by_cpu": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "photo_lut_exit": {
+        "pc": "0x40983874",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_lut_prepare_from_buffer": {
+        "pc": "0x409de358",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_lut_stream_begin": {
+        "pc": "0x409ddb6c",
+        "total": 1,
+        "by_cpu": [
+          0,
+          0,
+          1,
+          0
+        ]
+      },
+      "v71r7_lut_stream_feed": {
+        "pc": "0x409ddc98",
+        "total": 2,
+        "by_cpu": [
+          0,
+          0,
+          2,
+          0
+        ]
+      },
+      "v71r7_lut_stream_commit": {
+        "pc": "0x409ddf44",
+        "total": 1,
+        "by_cpu": [
+          0,
+          0,
+          1,
+          0
+        ]
+      },
+      "v71r7_lut_apply_still_nv16": {
+        "pc": "0x409def44",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_lut_apply_nv12": {
+        "pc": "0x409df6dc",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_lut_apply_nv12_rows": {
+        "pc": "0x409defa4",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "layer0_grade_nv12_planes_neon": {
+        "pc": "0x409dfdb0",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "layer0_grade_nv12_rows_neon": {
+        "pc": "0x409dc044",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_lut_build_direct_4mib_rows": {
+        "pc": "0x409df53c",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "direct_lut_build_cb": {
+        "pc": "0x409df688",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "layer0_fill_direct_4mib": {
+        "pc": "0x409dba98",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "grade_nv12_pair_direct_neon": {
+        "pc": "0x409dffa0",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "layer0_grade_nv12_pair_direct": {
+        "pc": "0x409dbcb8",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "nv12_stripe_cb": {
+        "pc": "0x409df268",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_copy_plane_smp": {
+        "pc": "0x409df708",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "copy_plane_stripe_cb": {
+        "pc": "0x409df870",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "layer0_copy_plane_neon": {
+        "pc": "0x409e00f8",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_smp_ensure_started": {
+        "pc": "0x409dc5a4",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "smp_el1_worker_task": {
+        "pc": "0x409dc83c",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_smp_run_stripes": {
+        "pc": "0x409dcac4",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_smp_run_stripes_copy": {
+        "pc": "0x409dd598",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_lut_clear_active": {
+        "pc": "0x409de450",
+        "total": 3,
+        "by_cpu": [
+          0,
+          0,
+          3,
+          0
+        ]
+      },
+      "v71r7_lut_ipc_service_call": {
+        "pc": "0x409854e0",
+        "total": 56,
+        "by_cpu": [
+          0,
+          0,
+          56,
+          0
+        ]
+      },
+      "v71r7_layer0_init": {
+        "pc": "0x40989d24",
+        "total": 2,
+        "by_cpu": [
+          2,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_layer0_worker_step": {
+        "pc": "0x409e25d0",
+        "total": 7005,
+        "by_cpu": [
+          0,
+          0,
+          7005,
+          0
+        ]
+      },
+      "v71r7_layer0_enqueue_hook_c": {
+        "pc": "0x409e05a4",
+        "total": 2,
+        "by_cpu": [
+          0,
+          2,
+          0,
+          0
+        ]
+      },
+      "v71r7_layer0_display_hook_c": {
+        "pc": "0x409e08c4",
+        "total": 2,
+        "by_cpu": [
+          0,
+          2,
+          0,
+          0
+        ]
+      },
+      "v71r7_layer0_vsync_hook_c": {
+        "pc": "0x409e1bf0",
+        "total": 109,
+        "by_cpu": [
+          109,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_layer0_pool_suspend": {
+        "pc": "0x409e209c",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_layer0_pool_resume": {
+        "pc": "0x409e23ec",
+        "total": 1320,
+        "by_cpu": [
+          1320,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_power_sync_hook_c": {
+        "pc": "0x409e257c",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_layer0_power_off_sync": {
+        "pc": "0x4098a4c0",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_layer0_power_cancel_sync": {
+        "pc": "0x4098a7c0",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "live_runtime_power_off_sync": {
+        "pc": "0x401fd7c0",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "live_runtime_standby_resume": {
+        "pc": "0x401fd98c",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "live_runtime_event": {
+        "pc": "0x401e23dc",
+        "total": 1,
+        "by_cpu": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "filmsim_runtime_pool_suspend": {
+        "pc": "0x409c3bc4",
+        "total": 0,
+        "by_cpu": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "filmsim_runtime_pool_resume": {
+        "pc": "0x409c3f14",
+        "total": 1320,
+        "by_cpu": [
+          1320,
+          0,
+          0,
+          0
+        ]
+      },
+      "v71r7_neon_sentinel_probe_once": {
+        "pc": "0x409dc1d4",
+        "total": 2,
+        "by_cpu": [
+          0,
+          0,
+          2,
+          0
+        ]
+      },
+      "v71r7_watchdog_poll": {
+        "pc": "0x40989310",
+        "total": 280,
+        "by_cpu": [
+          0,
+          0,
+          280,
+          0
+        ]
+      }
+    }
+  }
+}

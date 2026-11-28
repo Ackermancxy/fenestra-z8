@@ -17,14 +17,14 @@
     "unrelated_pending_slot_unchanged": 1,
     "absent_or_wrong_runtime_passes_native": 1
   },
-  "main_sha256": "fe3e7f2232c338c87fc23d388d439379451293bfc972d45a4a6a710cd9fa7530",
-  "elf_sha256": "aa53bedd09e1ebdf327b7476cf45e578a495bbe0f2a420da0e7ec63d0fb335d3",
+  "main_sha256": "9be010efd0c1db2026857287717d5586577c23e5809f7c37c53ca949a562678b",
+  "elf_sha256": "96fd53181b26b4e942ddb839d64d197fe5e64df42750951a76107246681a19e3",
   "hook_0x40407f84_verified": true,
   "symbols": {
-    "live_press_notify": "0x401e2384",
-    "live_review_pop": "0x401e2560",
-    "live_review_step": "0x401e6044",
-    "la_full_press": "0x401e6a38"
+    "live_press_notify": "0x401e2544",
+    "live_review_pop": "0x401e2738",
+    "live_review_step": "0x401e66e8",
+    "la_full_press": "0x401e72c4"
   },
   "native_calls": 23,
   "property_calls": 15

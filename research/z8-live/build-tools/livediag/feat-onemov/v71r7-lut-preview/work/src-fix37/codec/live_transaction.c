@@ -5,7 +5,7 @@
 #include "preview_writer.h"
 static int sep(char c){return c=='/' || c=='\\';}
 /* <drive><sep><top><sep><DCF folder><sep><stem><ext>, keeping the source separator. */
-static int layout(const char*source,const char*top,size_t topn,const char*ext,char out[128]){
+static __attribute__((minsize)) int layout(const char*source,const char*top,size_t topn,const char*ext,char out[128]){
  if(!source||!out)return -1;
  size_t n=0,base=0,folder=0;while(source[n]){if(n>=90)return -1;if(sep(source[n])){folder=base;base=n+1;}n++;}
  if(n-base!=12||source[base+8]!='.'||base-folder!=9||folder<6)return -1;
@@ -15,26 +15,34 @@ static int layout(const char*source,const char*top,size_t topn,const char*ext,ch
  char delimiter=source[drive];char *p=out;memcpy(p,source,drive);p+=drive;*p++=delimiter;memcpy(p,top,topn);p+=topn;*p++=delimiter;
  memcpy(p,source+folder,8);p+=8;*p++=delimiter;memcpy(p,source+base,8);p+=8;memcpy(p,ext,5);return 0;
 }
+__attribute__((minsize))
 int live_paths(const char*source,char jpg[128],char mov[128]){
  if(!jpg||!mov)return -1;
  return layout(source,"LIVE",4,".JPG",jpg)||layout(source,"LIVE",4,".MOV",mov)?-1:0;
 }
+__attribute__((minsize))
 int live_data_paths(const char*source,char man[128],char lvp[128]){
  if(!man||!lvp)return -1;
  return layout(source,"LIVEDATA",8,".MAN",man)||layout(source,"LIVEDATA",8,".LVP",lvp)?-1:0;
 }
-static size_t decimal(char *p,uint64_t n){char b[24];size_t i=0,j=0;do{b[i++]='0'+n%10;n/=10;}while(n);while(i)p[j++]=b[--i];return j;}
+static __attribute__((noinline,minsize)) size_t decimal(char *p,uint64_t n){char b[24];size_t i=0,j=0;do{b[i++]='0'+n%10;n/=10;}while(n);while(i)p[j++]=b[--i];return j;}
+static __attribute__((noinline,minsize)) int ensure_parents(const live_file_ops*f,char*q){
+ size_t root=0;while(q[root])root++;while(root && !sep(q[root-1]))root--;
+ for(size_t i=0;i<root;i++)if(sep(q[i]) && i && !(i==2 && q[1]==':')){
+  char save=q[i];q[i]=0;int er=f->ensure_dir(f->opaque,q);q[i]=save;if(er)return -1;}
+ return 0;
+}
 #define LIVE_TX_ALIGN_IO 262144u /* exact 256 KiB (2x 128 KiB SD cluster, fits inside io[262152]) */
 #define LIVE_TX_AUDIO_BUF 196608u /* exact 192 KiB (divisible by 6 B stereo24 AND 64 KiB) */
 static int seek(const live_file_ops*f,int fd,uint64_t at){uint64_t actual=~at;return f->seek(f->opaque,fd,at,&actual)||actual!=at;}
 typedef struct {const live_file_ops*f;int fd;uint64_t pos;int synced;} tx_fd;
-static int tx_readat(tx_fd*tf,uint64_t at,void*p,size_t n){
+static __attribute__((noinline,minsize)) int tx_readat(tx_fd*tf,uint64_t at,void*p,size_t n){
  size_t got=0;
  if(!tf->synced||at!=tf->pos){if(seek(tf->f,tf->fd,at)){tf->synced=0;return -1;}tf->pos=at;tf->synced=1;}
  if(tf->f->read(tf->f->opaque,tf->fd,p,n,&got)||got!=n){tf->synced=0;return -1;}
  tf->pos+=got;return 0;
 }
-static int tx_writeat(tx_fd*tf,uint64_t at,const void*p,size_t n){
+static __attribute__((noinline,minsize)) int tx_writeat(tx_fd*tf,uint64_t at,const void*p,size_t n){
  size_t got=0;
  if(!tf->synced||at!=tf->pos){if(seek(tf->f,tf->fd,at)){tf->synced=0;return -1;}tf->pos=at;tf->synced=1;}
  if(tf->f->write(tf->f->opaque,tf->fd,p,n,&got)||got!=n){tf->synced=0;return -1;}
@@ -89,7 +97,7 @@ static void preview_yield(void*v){preview_sink*s=v;yield(s->f);}
 typedef struct {const live_still_ticket*t;uint64_t at;} audio_sink;
 static size_t audio_trak(void*v,uint8_t*p,size_t cap){audio_sink*s=v;return s->t->audio_trak(s->t->audio_ctx,p,cap,s->at);}
 /* PCM goes into mdat after the video; on any failure the bytes stay unreferenced. */
-static int write_audio(live_transaction_workspace*w,const live_file_ops*f,const live_still_ticket*t,audio_sink*s,uint8_t*abuf,size_t acap){
+static __attribute__((noinline,minsize)) int write_audio(live_transaction_workspace*w,const live_file_ops*f,const live_still_ticket*t,audio_sink*s,uint8_t*abuf,size_t acap){
  if(!t->audio_get||!t->audio_trak||!t->audio_frames)return -1;
  uint32_t done=0,chunk=(uint32_t)(acap/6u);
  while(done<t->audio_frames){
@@ -103,6 +111,22 @@ static int write_audio(live_transaction_workspace*w,const live_file_ops*f,const 
  }
  return 0;
 }
+static __attribute__((noinline,minsize)) int write_manifest(
+ const live_file_ops*f,int fd,uint8_t*scratch,const char*native_path,
+ uint64_t native_size,const char uuid[36],unsigned volume_generation){
+ tx_fd tf={f,fd,0,1};
+ char *m=(char*)scratch;size_t z=0;
+ const char *keys[]={"native=","\nsize=","\nuuid=","\nvolume_generation="};
+ for(unsigned k=0;k<4;k++){
+  size_t j=0;while(keys[k][j])m[z++]=keys[k][j++];
+  if(k==0){j=0;while(native_path[j])m[z++]=native_path[j++];}
+  else if(k==1)z+=decimal(m+z,native_size);
+  else if(k==2){for(j=0;j<36;j++)m[z++]=uuid[j];}
+  else z+=decimal(m+z,volume_generation);
+ }
+ m[z++]='\n';
+ return tx_writeat(&tf,0,m,z);
+}
 static __attribute__((minsize)) int write_pair(live_transaction_workspace*w,const live_file_ops*f,const live_still_ticket*t,const live_input_frame*frames,unsigned count,uint32_t last,void*p,void*s,unsigned*cleanup,const live_input_au *aus,unsigned width,unsigned height){
  char jpg[128],mov[128],manifest[128],prev[128];int in=-1,out=-1,video=-1,mf=-1,ownjpg=0,ownmov=0,ownmf=0,encoding=0,rc=-1;sink sink_;
  if(cleanup)*cleanup=0;
@@ -114,11 +138,7 @@ static __attribute__((minsize)) int write_pair(live_transaction_workspace*w,cons
  uint8_t *io=ext_io?t->io_buf:w->io;
  size_t io_cap=ext_io?(t->io_bytes&~(size_t)65535u):LIVE_TX_ALIGN_IO;
  /* Parents of both file sets: LIVE, LIVE\folder, LIVEDATA, LIVEDATA\folder. */
- char *parents[2]={jpg,manifest};
- for(unsigned k=0;k<2;k++){char *q=parents[k];size_t root=0;while(q[root])root++;while(root && !sep(q[root-1]))root--;
-  for(size_t i=0;i<root;i++)if(sep(q[i]) && i && !(i==2 && q[1]==':')){
-   char save=q[i];q[i]=0;int er=f->ensure_dir(f->opaque,q);q[i]=save;if(er)goto done;
-  }}
+ if(ensure_parents(f,jpg)||ensure_parents(f,manifest))goto done;
  unsigned orient=1;
  if(t->has_jpeg){
  if(t->native_size<4||f->open_read(f->opaque,t->native_path,&in))goto done;
@@ -142,6 +162,8 @@ static __attribute__((minsize)) int write_pair(live_transaction_workspace*w,cons
  w->movie.orient=orient;
  encoding=1;if(f->encode_event)f->encode_event(f->opaque,0);
  for(unsigned i=0;i<count;i++){const uint8_t*au;size_t n;if(stop(f)){rc=-2;goto done;}uint64_t pts;if(aus){au=aus[i].annexb;n=aus[i].bytes;pts=aus[i].pts_us;}else{if(live_encoder_frame(&w->encoder,frames[i].i420,&au,&n))goto done;pts=frames[i].pts_us;}if(live_mov_add(&w->movie,au,n,pts))goto done;if(f->encode_event)f->encode_event(f->opaque,1);if((i&15u)==15u)yield(f);}
+ /* V71.7-r13: event 3 signals video AUs finished so continuous ring can unpin immediately. */
+ if(f->encode_event)f->encode_event(f->opaque,3);
  if(stop(f)){rc=-2;goto done;}
  /* Keep sink_ active across audio when ext_io gives disjoint w->io scratch; else flush around in-place audio expand. */
  audio_sink as={t,0};int audio=0;
@@ -165,17 +187,26 @@ static __attribute__((minsize)) int write_pair(live_transaction_workspace*w,cons
   * small moov tables, then the moov length is extended. Buffered via sink_ so
   * all 7 nbox backpatches and the moov size backpatch coalesce in RAM! */
  if(t->preview_frame){
-  if(!t->preview_scratch)goto done;
-  uint8_t jio_small[4096];
-  uint8_t *jio=ext_io?w->io:jio_small;
-  size_t jio_cap=ext_io?LIVE_TX_ALIGN_IO:sizeof(jio_small);
-  preview_sink ns={f,&sink_,t};LivePreviewWriter nw={&ns,preview_frame,preview_put,preview_yield};uint64_t ne=0;
-  LiveNikonFacts facts={width,height,w->movie.count,LIVE_W5_FPS_NUM,LIVE_W5_FPS_DEN,
-     w->movie.codec==LIVE_CODEC_HEVC?3u:2u,audio?1u:0u,(uint16_t)orient};
-  int prc=live_nikon_metadata_write(&nw,t->preview_scratch,LIVE_PREVIEW_FRAME_BYTES,jio,jio_cap,
-     w->movie.pos,&ne,&facts);
-  if(stop(f)){rc=-2;goto done;}
-  if(prc||live_mov_extend_moov(&w->movie,ne))goto done;
+  unsigned norm_o=(orient>=1u && orient<=8u)?orient:1u;
+  if(t->pre_udta && t->pre_udta_bytes &&
+     (t->pre_udta_orient?t->pre_udta_orient:1u)==norm_o &&
+     t->pre_udta_audio==(uint8_t)(audio?1u:0u)){
+   uint64_t ne=w->movie.pos+t->pre_udta_bytes;
+   if(mov_write(&sink_,w->movie.pos,t->pre_udta,t->pre_udta_bytes)||
+      live_mov_extend_moov(&w->movie,ne))goto done;
+  }else{
+   if(!t->preview_scratch)goto done;
+   uint8_t jio_small[4096];
+   uint8_t *jio=ext_io?w->io:jio_small;
+   size_t jio_cap=ext_io?LIVE_TX_ALIGN_IO:sizeof(jio_small);
+   preview_sink ns={f,&sink_,t};LivePreviewWriter nw={&ns,preview_frame,preview_put,preview_yield};uint64_t ne=0;
+   LiveNikonFacts facts={width,height,w->movie.count,LIVE_W5_FPS_NUM,LIVE_W5_FPS_DEN,
+      w->movie.codec==LIVE_CODEC_HEVC?3u:2u,audio?1u:0u,(uint16_t)orient};
+   int prc=live_nikon_metadata_write(&nw,t->preview_scratch,LIVE_PREVIEW_FRAME_BYTES,jio,jio_cap,
+      w->movie.pos,&ne,&facts);
+   if(stop(f)){rc=-2;goto done;}
+   if(prc||live_mov_extend_moov(&w->movie,ne))goto done;
+  }
  }
  if(sink_flush(&sink_))goto done;
  if(f->encode_event)f->encode_event(f->opaque,11);
@@ -184,10 +215,8 @@ static __attribute__((minsize)) int write_pair(live_transaction_workspace*w,cons
  if(t->mov_bytes_out)*t->mov_bytes_out=mov_end;
  if(stop(f)){rc=-2;goto done;}
  if(f->create_exclusive(f->opaque,manifest,&mf))goto done;ownmf=1;
- tx_fd tmf={f,mf,0,1};
- char *m=(char*)w->io;size_t z=0;const char *keys[] = {"native=","\nsize=","\nuuid=","\nvolume_generation="};
- for(unsigned k=0;k<4;k++){size_t j=0;while(keys[k][j])m[z++]=keys[k][j++];if(k==0){j=0;while(t->native_path[j])m[z++]=t->native_path[j++];}else if(k==1)z+=decimal(m+z,t->native_size);else if(k==2){for(j=0;j<36;j++)m[z++]=t->uuid[j];}else if(k==3)z+=decimal(m+z,t->volume_generation);else z+=decimal(m+z,orient);}
- m[z++]='\n';if(tx_writeat(&tmf,0,m,z))goto done;r=f->close(f->opaque,mf);mf=-1;if(r)goto done;rc=0;
+ if(write_manifest(f,mf,w->io,t->native_path,t->native_size,t->uuid,t->volume_generation))goto done;
+ r=f->close(f->opaque,mf);mf=-1;if(r)goto done;rc=0;
  if(f->encode_event)f->encode_event(f->opaque,13);
  done:
  if(encoding&&f->encode_event)f->encode_event(f->opaque,2);
@@ -204,12 +233,7 @@ static __attribute__((minsize)) int write_pair(live_transaction_workspace*w,cons
  * size), the MOV is copied from the first card, the manifest names the twin. */
 static size_t drive_len(const char*p){size_t i=0;while(p[i]&&!sep(p[i]))i++;return p[i]?i:0;}
 static int differ(const char*a,const char*b){while(*a&&*a==*b){a++;b++;}return *a!=*b;}
-static int ensure_parents(const live_file_ops*f,char*q){
- size_t root=0;while(q[root])root++;while(root && !sep(q[root-1]))root--;
- for(size_t i=0;i<root;i++)if(sep(q[i]) && i && !(i==2 && q[1]==':')){
-  char save=q[i];q[i]=0;int er=f->ensure_dir(f->opaque,q);q[i]=save;if(er)return -1;}
- return 0;
-}
+__attribute__((minsize))
 int live_write_twin_io(live_transaction_workspace*w,const live_file_ops*f,const char*source_native,uint64_t mov_size,
  const char*twin_native,uint64_t twin_size,const char uuid[36],unsigned volume_generation,
  uint8_t*io_buf,size_t io_bytes,unsigned*cleanup){
@@ -249,12 +273,8 @@ int live_write_twin_io(live_transaction_workspace*w,const live_file_ops*f,const 
  /* 3. manifest naming the twin, written last as in write_pair */
  if(stop(f)){rc=-2;goto done;}
  if(f->create_exclusive(f->opaque,tman,&out))goto done;ownmf=1;
- tout=(tx_fd){f,out,0,1};
- char *m=(char*)w->io;size_t z=0;const char *keys[] = {"native=","\nsize=","\nuuid=","\nvolume_generation="};
- for(unsigned k=0;k<4;k++){size_t j=0;while(keys[k][j])m[z++]=keys[k][j++];
-  if(k==0){j=0;while(twin_native[j])m[z++]=twin_native[j++];}else if(k==1)z+=decimal(m+z,twin_size);
-  else if(k==2){for(j=0;j<36;j++)m[z++]=uuid[j];}else z+=decimal(m+z,volume_generation);}
- m[z++]='\n';if(tx_writeat(&tout,0,m,z))goto done;r=f->close(f->opaque,out);out=-1;if(r)goto done;rc=0;
+ if(write_manifest(f,out,w->io,twin_native,twin_size,uuid,volume_generation))goto done;
+ r=f->close(f->opaque,out);out=-1;if(r)goto done;rc=0;
  done:
  if(in>=0&&f->close(f->opaque,in))rc=-1;
  if(out>=0&&f->close(f->opaque,out))rc=-1;

@@ -31,6 +31,11 @@
 #define Z8_XM6_FLIGHT_TIMEOUT     19U /* FX_Z8_FLIGHT_XM6_TIMEOUT */
 #define Z8_XM6_FLIGHT_SPACER      20U /* FX_Z8_FLIGHT_XM6_SPACER */
 
+/* V71.7-r13 internal req_flags bit: caller guarantees LBUF[slot] has no dirty ARM D-Cache lines */
+#ifndef V71R7_XM6_FUSED_REQ_TEE_CLEAN
+#define V71R7_XM6_FUSED_REQ_TEE_CLEAN   0x08U
+#endif
+
 #if defined(V71R7_HOST_TEST) || !defined(FILMSIM_HOST_TEST)
 extern void v71r7_flight_record(uint16_t event, uint16_t core_flags,
                                 uint32_t a, uint32_t b, uint32_t c);
@@ -211,7 +216,7 @@ static void hw_async_cancel(const struct z8_xm6_bridge *b, Z8Xm6DspReq *req)
 #endif
 }
 
-static void hw_sleep_ms(const struct z8_xm6_bridge *b, uint32_t ms)
+static __attribute__((noinline)) void hw_sleep_ms(const struct z8_xm6_bridge *b, uint32_t ms)
 {
     if (b && b->hw && b->hw->sleep_ms) {
         b->hw->sleep_ms(b->hw->ctx, ms);
@@ -390,6 +395,9 @@ static int xm6_core0_hw_present_ready(const struct z8_xm6_bridge *b, uint8_t xm6
     if (!b || xm6_mode != Z8_XM6_MODE_AUTO) {
         return 0;
     }
+    if (__atomic_load_n(&b->pool_suspended, __ATOMIC_ACQUIRE) != 0U) {
+        return 0;
+    }
     if (__atomic_load_n(&b->breaker_tripped, __ATOMIC_ACQUIRE) != 0U) {
         return 0;
     }
@@ -404,12 +412,25 @@ int z8_xm6_core0_hw_only_ready(const struct z8_xm6_bridge *b)
     return z8_xm6_core0_mailbox_idle(b);
 }
 
+static int xm6_wait_mailbox_idle_bounded(const struct z8_xm6_bridge *b, uint32_t max_us);
+
+/* V71.7-r9 Still/pre-lock readiness check:
+ * - Tolerates an active peer EVF/Live bridge job (xm6_busy != 0; caller waits on xm6_busy).
+ * - Waits bounded <= 2 ms when xm6_busy == 0 to absorb ~10-100 us post-callback mailbox
+ *   restore after an EVF job finishes (eliminating false ERR_NOT_READY(5) on 45MP stills).
+ * - Rejects cleanly BEFORE Class 0x24 allocation if an external owner holds Core 0's mailbox. */
 int z8_xm6_core0_hw_ready(const struct z8_xm6_bridge *b, uint8_t xm6_mode)
 {
     if (!xm6_core0_hw_present_ready(b, xm6_mode)) {
         return 0;
     }
-    return z8_xm6_core0_mailbox_idle(b);
+    if (__atomic_load_n(&b->xm6_busy, __ATOMIC_ACQUIRE) != 0U) {
+        return 1;
+    }
+    if (xm6_wait_mailbox_idle_bounded(b, 2000U)) {
+        return 1;
+    }
+    return __atomic_load_n(&b->xm6_busy, __ATOMIC_ACQUIRE) != 0U;
 }
 
 int z8_xm6_core0_arm_to_dsp32(const struct z8_xm6_bridge *b,
@@ -476,6 +497,45 @@ void z8_xm6_dcache_civac(const struct z8_xm6_bridge *b, void *addr, uint32_t byt
         cur += n;
         span -= n;
     }
+}
+
+void z8_xm6_dcache_ivac(const struct z8_xm6_bridge *b, void *addr, uint32_t bytes)
+{
+    if (!addr || !bytes) {
+        return;
+    }
+    if (b && b->hw && b->hw->dcache_civac) {
+        z8_xm6_dcache_civac(b, addr, bytes);
+        return;
+    }
+#if defined(__aarch64__) && !defined(FILMSIM_HOST_TEST) && !defined(V71R7_HOST_TEST)
+    uintptr_t raw = (uintptr_t)addr;
+    if (raw > UINTPTR_MAX - bytes || raw + bytes > UINTPTR_MAX - 63U) {
+        return;
+    }
+    /* Guard partial edge lines against accidental dirty-line discard */
+    if (((raw | (uintptr_t)bytes) & 63U) != 0U) {
+        z8_xm6_dcache_civac(b, addr, bytes);
+        return;
+    }
+    uintptr_t p = raw;
+    uintptr_t end = raw + bytes;
+    while (p + 256U <= end) {
+        __asm__ volatile(
+            "dc ivac, %0\n\t"
+            "dc ivac, %1\n\t"
+            "dc ivac, %2\n\t"
+            "dc ivac, %3"
+            :: "r"(p), "r"(p + 64U), "r"(p + 128U), "r"(p + 192U) : "memory");
+        p += 256U;
+    }
+    for (; p < end; p += 64U) {
+        __asm__ volatile("dc ivac, %0" :: "r"(p) : "memory");
+    }
+    __asm__ volatile("dsb sy" ::: "memory");
+#else
+    z8_xm6_dcache_civac(b, addr, bytes);
+#endif
 }
 
 /* ---- Exact Zf C3.01 Preset & Seed Helpers (bit-exact with z8_zf_grain.c) ---- */
@@ -758,19 +818,21 @@ static uint16_t xm6_ensure_ext_ws_locked(struct z8_xm6_bridge *b, uint32_t *dsp_
     return Z8_XM6_ERR_OK;
 }
 
-void z8_xm6_release_ext_ws(struct z8_xm6_bridge *b)
+__attribute__((minsize))
+int z8_xm6_release_ext_ws(struct z8_xm6_bridge *b)
 {
     if (!b) {
-        return;
+        return 0;
     }
     if (!b->ext_ws_blk.handle && !b->ext_ws_blk.cpu && b->ext_ws_dsp_va == 0U) {
-        return;
+        return 0;
     }
-    if (!xm6_try_acquire_core0(b, 150U)) {
-        return;
+    if (!xm6_try_acquire_core0(b, 500U)) {
+        return 1;
     }
     /* Strict UAF guard: NEVER release Class 0x24 ext_ws while a DSP job may still touch it!
      * If Core 0 is powered down/absent (hw_state != 2), DSP cannot be doing DMA. */
+    int still_held = 1;
     uint32_t hw_state = 0U;
     uint8_t lf = 0U, fl = 0U;
     z8_xm6_read_hw_raw(b, &hw_state, &lf, &fl);
@@ -783,24 +845,20 @@ void z8_xm6_release_ext_ws(struct z8_xm6_bridge *b)
             hw_release_class24(b, &b->ext_ws_blk);
         }
         __atomic_store_n(&b->live_flight_logged, 0U, __ATOMIC_RELEASE);
+        still_held = 0;
     }
     xm6_release_core0(b);
+    return still_held;
 }
 
-/* Caller MUST already hold xm6_busy! Returns enum Z8Xm6Error (0 == OK). */
-static uint16_t xm6_submit_locked(struct z8_xm6_bridge *b,
-                                  uint32_t slot_id,
-                                  uint32_t in_dsp_va,
-                                  uint32_t out_dsp_va,
-                                  uint32_t timeout_ms,
-                                  int is_live,
-                                  uint32_t *dsp_status_out,
-                                  uint32_t *elapsed_us_out,
-                                  int *hung_dma_out)
+/* Caller MUST already hold xm6_busy! Submits async request and returns t0_us. */
+static uint64_t xm6_submit_async_locked(struct z8_xm6_bridge *b,
+                                        uint32_t slot_id,
+                                        uint32_t in_dsp_va,
+                                        uint32_t out_dsp_va,
+                                        uint32_t timeout_ms,
+                                        int is_live)
 {
-    if (hung_dma_out) {
-        *hung_dma_out = 0;
-    }
     Z8Xm6DmaSlots *slots = xm6_slots(b);
     memset(&slots->req, 0, sizeof(slots->req));
     slots->req.core_id    = 0U;
@@ -822,8 +880,26 @@ static uint16_t xm6_submit_locked(struct z8_xm6_bridge *b,
     }
     uint64_t t0 = hw_time_us(b);
     hw_async_submit(b, &slots->req);
+    return t0;
+}
 
-    /* Fast path: synchronous callback (enqueue failure or immediate mock completion) */
+/* Caller MUST already hold xm6_busy! Shared completion/timeout/cancel/drain state machine
+ * for BOTH synchronous xm6_submit_locked and async z8_xm6_preview_hdf_nv12_finish. */
+static uint16_t xm6_wait_finish_locked(struct z8_xm6_bridge *b,
+                                       uint32_t slot_id,
+                                       uint64_t t0,
+                                       uint32_t timeout_ms,
+                                       int is_live,
+                                       uint32_t *dsp_status_out,
+                                       uint32_t *elapsed_us_out,
+                                       int *hung_dma_out)
+{
+    if (hung_dma_out) {
+        *hung_dma_out = 0;
+    }
+    Z8Xm6DmaSlots *slots = xm6_slots(b);
+
+    /* Fast path: already completed (overlap finish, enqueue failure, or immediate mock completion) */
     if (__atomic_load_n(&b->done_flag, __ATOMIC_ACQUIRE) != 0U) {
         uint64_t t1 = hw_time_us(b);
         uint32_t dt = (t1 >= t0) ? (uint32_t)((t1 - t0) > UINT32_MAX ? UINT32_MAX : (t1 - t0)) : 0U;
@@ -851,26 +927,36 @@ static uint16_t xm6_submit_locked(struct z8_xm6_bridge *b,
         return Z8_XM6_ERR_DSP_ERR;
     }
 
-    /* V71.7-r4: For Live & Layer 0 preview (is_live != 0), XM6 HDF runs ~5.16 ms so set
-     * spin_budget_us = 0 to eliminate the 2.0 ms CPU2 busy-spin and sleep cleanly via dly_tsk(1).
-     * Keep bounded fast-poll prologue (<= 2000 us) ONLY for Still/Diag (is_live == 0). */
+    /* V71.7-r14:
+     * - Still/Diag (is_live == 0): <= 2000 us busy-yield prologue (xm6_cpu_yield).
+     * - Live Mode 2 (is_live == 1): 0 us prologue -> clean dly_tsk(1) sleep.
+     * - Layer 0 EVF/LCD Preview (is_live == 2): <= 250 us sub-tick xm6_cpu_yield()
+     *   poll from wait_t0 (avoids TOPPERS dly_tsk(0) 0-1 ms next-tick sleep when
+     *   overlapped XM6 is within 0-250 us of finishing), then dly_tsk(0) across
+     *   250..2500 us, then dly_tsk(1) beyond 2500 us. */
     uint64_t budget_us = (uint64_t)timeout_ms * UINT64_C(1000);
-    uint64_t spin_budget_us = is_live ? UINT64_C(0)
-                                      : ((budget_us < UINT64_C(2000)) ? budget_us : UINT64_C(2000));
+    uint64_t spin_budget_us = (is_live == 1) ? UINT64_C(0)
+                                             : (is_live ? UINT64_C(2500) : UINT64_C(2000));
     if (spin_budget_us > 0U) {
-        uint64_t prev_t = t0;
+        uint64_t wait_t0 = hw_time_us(b);
+        uint64_t prev_t = wait_t0;
         uint32_t stall_iters = 0U;
         for (uint32_t sp = 0U; sp < 65536U; ++sp) {
-            if (__atomic_load_n(&b->done_flag, __ATOMIC_ACQUIRE) != 0U) {
+            if (__atomic_load_n(&b->done_flag, __ATOMIC_ACQUIRE) != 0U ||
+                (prev_t >= t0 && (prev_t - t0) >= budget_us)) {
                 break;
             }
-            xm6_cpu_yield();
+            if (is_live && prev_t >= wait_t0 && (prev_t - wait_t0) >= UINT64_C(250)) {
+                hw_sleep_ms(b, 0U);
+            } else {
+                xm6_cpu_yield();
+            }
             uint64_t now = hw_time_us(b);
-            if (now >= t0 && (now - t0) >= spin_budget_us) {
+            if (now >= wait_t0 && (now - wait_t0) >= spin_budget_us) {
                 break;
             }
             if (now == prev_t) {
-                if (++stall_iters >= 512U) {
+                if (++stall_iters >= 64U) {
                     break;
                 }
             } else {
@@ -885,6 +971,11 @@ static uint16_t xm6_submit_locked(struct z8_xm6_bridge *b,
     while (__atomic_load_n(&b->done_flag, __ATOMIC_ACQUIRE) == 0U) {
         uint64_t now = hw_time_us(b);
         if ((now >= t0 && (now - t0) >= budget_us) || iters >= timeout_ms) {
+            break;
+        }
+        if (!is_live &&
+            __atomic_load_n(&b->pool_suspended, __ATOMIC_ACQUIRE) != 0U &&
+            now >= t0 && (now - t0) >= UINT64_C(350000)) {
             break;
         }
         hw_sleep_ms(b, 1U);
@@ -988,20 +1079,46 @@ static uint16_t xm6_submit_locked(struct z8_xm6_bridge *b,
     return Z8_XM6_ERR_TIMEOUT;
 }
 
+/* Caller MUST already hold xm6_busy! Returns enum Z8Xm6Error (0 == OK). */
+static uint16_t xm6_submit_locked(struct z8_xm6_bridge *b,
+                                  uint32_t slot_id,
+                                  uint32_t in_dsp_va,
+                                  uint32_t out_dsp_va,
+                                  uint32_t timeout_ms,
+                                  int is_live,
+                                  uint32_t *dsp_status_out,
+                                  uint32_t *elapsed_us_out,
+                                  int *hung_dma_out)
+{
+    uint64_t t0 = xm6_submit_async_locked(b, slot_id, in_dsp_va, out_dsp_va, timeout_ms, is_live);
+    return xm6_wait_finish_locked(b, slot_id, t0, timeout_ms, is_live,
+                                  dsp_status_out, elapsed_us_out, hung_dma_out);
+}
+
 /* ---- Internal Dispatchers for Slot 41 (HDF) & Slot 39 (Grain) ---- */
 
-static uint16_t xm6_dispatch_hdf_dsp_locked(struct z8_xm6_bridge *b,
-                                            uint32_t src_y_dsp, uint32_t src_c_dsp,
-                                            uint32_t dst_y_dsp, uint32_t dst_c_dsp,
-                                            uint32_t width, uint32_t height,
-                                            uint32_t y_stride, uint32_t c_stride,
-                                            uint8_t hdf_level, uint8_t hdf_mode,
-                                            uint32_t fmt_code,
-                                            uint32_t ext_ws_dsp_va, uint32_t ext_ws_bytes,
-                                            uint32_t timeout_ms, int is_live,
-                                            uint32_t *dsp_status_out,
-                                            uint32_t *elapsed_us_out,
-                                            int *hung_dma_out)
+typedef struct {
+    uint8_t  fused_flags;
+    uint8_t  req_flags;
+    uint8_t  applied_flags;
+    int8_t   live_slot;
+    uint32_t gtile_dsp;
+    uint32_t tee_y_dsp;
+    uint32_t tee_c_dsp;
+    uint8_t *tee_y_cpu;
+    uint8_t *tee_c_cpu;
+} Z8Xm6HdfFusedArgs;
+
+static uint16_t xm6_prepare_hdf_dsp_locked(struct z8_xm6_bridge *b,
+                                           uint32_t src_y_dsp, uint32_t src_c_dsp,
+                                           uint32_t dst_y_dsp, uint32_t dst_c_dsp,
+                                           uint32_t width, uint32_t height,
+                                           uint32_t y_stride, uint32_t c_stride,
+                                           uint8_t hdf_level, uint8_t hdf_mode,
+                                           uint32_t fmt_code,
+                                           uint32_t ext_ws_dsp_va, uint32_t ext_ws_bytes,
+                                           const Z8Xm6HdfFusedArgs *fused,
+                                           uint32_t *in_dsp_out, uint32_t *out_dsp_out)
 {
     Z8Xm6DmaSlots *slots = xm6_slots(b);
     uint32_t in_dsp = 0U, out_dsp = 0U;
@@ -1043,18 +1160,52 @@ static uint16_t xm6_dispatch_hdf_dsp_locked(struct z8_xm6_bridge *b,
     slots->hdf_in.ext_work_addr  = (uint64_t)ext_ws_dsp_va;
     slots->hdf_in.ext_work_bytes = ext_ws_bytes;
 
-    memset(&slots->out_param, 0, sizeof(slots->out_param));
+    slots->out_param               = slots->hdf_in.src;
     slots->out_param.plane_addr[0] = (uint64_t)dst_y_dsp;
     slots->out_param.plane_addr[1] = (uint64_t)dst_c_dsp;
-    slots->out_param.width         = (int32_t)width;
-    slots->out_param.height        = (int32_t)height;
-    slots->out_param.stride[0]     = (int32_t)y_stride;
-    slots->out_param.stride[1]     = (int32_t)c_stride;
-    slots->out_param.format        = fmt_code;
+
+    if (fused && fused->fused_flags != 0U) {
+        slots->hdf_in.fused_flags       = fused->fused_flags;
+        slots->hdf_in.gtile_addr_lo     = fused->gtile_dsp;
+        slots->hdf_in.src.plane_addr[2] = (uint64_t)fused->tee_y_dsp;
+        slots->hdf_in.src.stride[2]     = (int32_t)width;
+        slots->out_param.plane_addr[2]  = (uint64_t)fused->tee_c_dsp;
+        slots->out_param.stride[2]      = (int32_t)width;
+    }
 
     z8_xm6_dcache_civac(b, &slots->hdf_in, (uint32_t)sizeof(slots->hdf_in));
     z8_xm6_dcache_civac(b, &slots->out_param, (uint32_t)sizeof(slots->out_param));
 
+    *in_dsp_out  = in_dsp;
+    *out_dsp_out = out_dsp;
+    return Z8_XM6_ERR_OK;
+}
+
+static uint16_t xm6_dispatch_hdf_dsp_locked(struct z8_xm6_bridge *b,
+                                            uint32_t src_y_dsp, uint32_t src_c_dsp,
+                                            uint32_t dst_y_dsp, uint32_t dst_c_dsp,
+                                            uint32_t width, uint32_t height,
+                                            uint32_t y_stride, uint32_t c_stride,
+                                            uint8_t hdf_level, uint8_t hdf_mode,
+                                            uint32_t fmt_code,
+                                            uint32_t ext_ws_dsp_va, uint32_t ext_ws_bytes,
+                                            uint32_t timeout_ms, int is_live,
+                                            uint32_t *dsp_status_out,
+                                            uint32_t *elapsed_us_out,
+                                            int *hung_dma_out)
+{
+    uint32_t in_dsp = 0U, out_dsp = 0U;
+    uint16_t err = xm6_prepare_hdf_dsp_locked(b, src_y_dsp, src_c_dsp, dst_y_dsp, dst_c_dsp,
+                                              width, height, y_stride, c_stride,
+                                              hdf_level, hdf_mode, fmt_code,
+                                              ext_ws_dsp_va, ext_ws_bytes, 0,
+                                              &in_dsp, &out_dsp);
+    if (err != Z8_XM6_ERR_OK) {
+        if (hung_dma_out) {
+            *hung_dma_out = 0;
+        }
+        return err;
+    }
     return xm6_submit_locked(b, Z8_XM6_SLOT_HDF, in_dsp, out_dsp,
                              timeout_ms, is_live, dsp_status_out,
                              elapsed_us_out, hung_dma_out);
@@ -1147,6 +1298,34 @@ static uint16_t xm6_dispatch_grain_locked(struct z8_xm6_bridge *b,
                              timeout_ms, 0, dsp_status_out, elapsed_us_out, hung_dma_out);
 }
 
+/* Acquire Core 0 lock + verify present & mailbox-idle for Still/Op12 jobs.
+ * Records ERR_BUSY / ERR_NOT_READY fallback automatically on failure. */
+static __attribute__((noinline))
+int xm6_still_acquire_core0(struct z8_xm6_bridge *b, uint8_t xm6_mode)
+{
+    __atomic_fetch_add(&b->still_in_flight, 1U, __ATOMIC_ACQ_REL);
+    if (!xm6_try_acquire_core0(b, 40U)) {
+        __atomic_fetch_sub(&b->still_in_flight, 1U, __ATOMIC_RELEASE);
+        z8_xm6_record_fallback(b, Z8_XM6_ERR_BUSY);
+        return 0;
+    }
+    if (!xm6_core0_hw_present_ready(b, xm6_mode) ||
+        !xm6_wait_mailbox_idle_bounded(b, 2000U)) {
+        xm6_release_core0(b);
+        __atomic_fetch_sub(&b->still_in_flight, 1U, __ATOMIC_RELEASE);
+        z8_xm6_record_fallback(b, Z8_XM6_ERR_NOT_READY);
+        return 0;
+    }
+    return 1;
+}
+
+static __attribute__((noinline))
+void xm6_still_release_core0(struct z8_xm6_bridge *b)
+{
+    xm6_release_core0(b);
+    __atomic_fetch_sub(&b->still_in_flight, 1U, __ATOMIC_RELEASE);
+}
+
 /* ---- Still Photo Integration Entry Points ---- */
 
 int z8_xm6_still_hdf(struct z8_xm6_bridge *b, uint8_t xm6_mode,
@@ -1164,9 +1343,7 @@ int z8_xm6_still_hdf(struct z8_xm6_bridge *b, uint8_t xm6_mode,
     if (!b || xm6_mode != Z8_XM6_MODE_AUTO) {
         return Z8_XM6_STILL_FALLBACK_CLEAN;
     }
-    if (!xm6_core0_hw_present_ready(b, xm6_mode) ||
-        (__atomic_load_n(&b->xm6_busy, __ATOMIC_ACQUIRE) == 0U &&
-         !z8_xm6_core0_mailbox_idle(b))) {
+    if (!z8_xm6_core0_hw_ready(b, xm6_mode)) {
         z8_xm6_record_fallback(b, Z8_XM6_ERR_NOT_READY);
         return Z8_XM6_STILL_FALLBACK_CLEAN;
     }
@@ -1190,25 +1367,14 @@ int z8_xm6_still_hdf(struct z8_xm6_bridge *b, uint8_t xm6_mode,
         z8_xm6_record_fallback(b, Z8_XM6_ERR_IOMMU_OOB);
         return Z8_XM6_STILL_FALLBACK_CLEAN;
     }
-    __atomic_fetch_add(&b->still_in_flight, 1U, __ATOMIC_ACQ_REL);
-    if (!xm6_try_acquire_core0(b, 30U)) {
-        __atomic_fetch_sub(&b->still_in_flight, 1U, __ATOMIC_RELEASE);
-        z8_xm6_record_fallback(b, Z8_XM6_ERR_BUSY);
-        return Z8_XM6_STILL_FALLBACK_CLEAN;
-    }
-    if (!xm6_core0_hw_present_ready(b, xm6_mode) ||
-        !xm6_wait_mailbox_idle_bounded(b, 2000U)) {
-        xm6_release_core0(b);
-        __atomic_fetch_sub(&b->still_in_flight, 1U, __ATOMIC_RELEASE);
-        z8_xm6_record_fallback(b, Z8_XM6_ERR_NOT_READY);
+    if (!xm6_still_acquire_core0(b, xm6_mode)) {
         return Z8_XM6_STILL_FALLBACK_CLEAN;
     }
 
     uint32_t ext_ws_dsp = 0U;
     uint16_t ws_err = xm6_ensure_ext_ws_locked(b, &ext_ws_dsp);
     if (ws_err != Z8_XM6_ERR_OK) {
-        xm6_release_core0(b);
-        __atomic_fetch_sub(&b->still_in_flight, 1U, __ATOMIC_RELEASE);
+        xm6_still_release_core0(b);
         z8_xm6_record_fallback(b, ws_err);
         return Z8_XM6_STILL_FALLBACK_CLEAN;
     }
@@ -1222,8 +1388,7 @@ int z8_xm6_still_hdf(struct z8_xm6_bridge *b, uint8_t xm6_mode,
                                                ext_ws_dsp, Z8_XM6_HDF_EXT_WS_BYTES,
                                                Z8_XM6_TIMEOUT_STILL_MS, 0,
                                                &dsp_st, &dt_us, &hung_dma);
-    xm6_release_core0(b);
-    __atomic_fetch_sub(&b->still_in_flight, 1U, __ATOMIC_RELEASE);
+    xm6_still_release_core0(b);
 
     if (elapsed_us_out) {
         *elapsed_us_out = dt_us;
@@ -1259,9 +1424,7 @@ int z8_xm6_still_grain(struct z8_xm6_bridge *b, uint8_t xm6_mode,
     if (!b || xm6_mode != Z8_XM6_MODE_AUTO || !zf_raw_buf) {
         return Z8_XM6_STILL_FALLBACK_CLEAN;
     }
-    if (!xm6_core0_hw_present_ready(b, xm6_mode) ||
-        (__atomic_load_n(&b->xm6_busy, __ATOMIC_ACQUIRE) == 0U &&
-         !z8_xm6_core0_mailbox_idle(b))) {
+    if (!z8_xm6_core0_hw_ready(b, xm6_mode)) {
         z8_xm6_record_fallback(b, Z8_XM6_ERR_NOT_READY);
         return Z8_XM6_STILL_FALLBACK_CLEAN;
     }
@@ -1271,17 +1434,7 @@ int z8_xm6_still_grain(struct z8_xm6_bridge *b, uint8_t xm6_mode,
         size < Z8_ZF_SIZE_MIN || size > Z8_ZF_SIZE_MAX) {
         return Z8_XM6_STILL_FALLBACK_CLEAN;
     }
-    __atomic_fetch_add(&b->still_in_flight, 1U, __ATOMIC_ACQ_REL);
-    if (!xm6_try_acquire_core0(b, 30U)) {
-        __atomic_fetch_sub(&b->still_in_flight, 1U, __ATOMIC_RELEASE);
-        z8_xm6_record_fallback(b, Z8_XM6_ERR_BUSY);
-        return Z8_XM6_STILL_FALLBACK_CLEAN;
-    }
-    if (!xm6_core0_hw_present_ready(b, xm6_mode) ||
-        !xm6_wait_mailbox_idle_bounded(b, 2000U)) {
-        xm6_release_core0(b);
-        __atomic_fetch_sub(&b->still_in_flight, 1U, __ATOMIC_RELEASE);
-        z8_xm6_record_fallback(b, Z8_XM6_ERR_NOT_READY);
+    if (!xm6_still_acquire_core0(b, xm6_mode)) {
         return Z8_XM6_STILL_FALLBACK_CLEAN;
     }
 
@@ -1298,8 +1451,7 @@ int z8_xm6_still_grain(struct z8_xm6_bridge *b, uint8_t xm6_mode,
                                              prng_seed, map0_va, map1_va,
                                              Z8_XM6_TIMEOUT_STILL_MS, &dsp_st, &dt_us,
                                              &hung_dma);
-    xm6_release_core0(b);
-    __atomic_fetch_sub(&b->still_in_flight, 1U, __ATOMIC_RELEASE);
+    xm6_still_release_core0(b);
 
     if (elapsed_us_out) {
         *elapsed_us_out = dt_us;
@@ -1319,16 +1471,36 @@ int z8_xm6_still_grain(struct z8_xm6_bridge *b, uint8_t xm6_mode,
     return Z8_XM6_STILL_FALLBACK_DIRTY;
 }
 
-/* ---- Live Mode 2 & Layer 0 LCD Preview NV12 HDF Integration Entry Points ---- */
+/* ---- Live Mode 2 & Layer 0 Preview NV12 HDF Integration Entry Points ---- */
 
-static int xm6_live_or_preview_hdf_nv12(struct z8_xm6_bridge *b, uint8_t xm6_mode,
-                                        uint8_t *y_cpu, uint8_t *c_cpu,
-                                        uint64_t y_dma, uint64_t c_dma,
-                                        uint32_t width, uint32_t height,
-                                        uint32_t y_stride, uint32_t c_stride,
-                                        uint8_t hdf_level, int is_preview)
+static __attribute__((noinline))
+void xm6_dcache_nv12(const struct z8_xm6_bridge *b,
+                     uint8_t *y, uint8_t *c,
+                     uint32_t y_span, uint32_t c_span,
+                     int ivac)
 {
-    if (!b || xm6_mode != Z8_XM6_MODE_AUTO) {
+    void (*fn)(const struct z8_xm6_bridge *, void *, uint32_t) =
+        ivac ? z8_xm6_dcache_ivac : z8_xm6_dcache_civac;
+    if (y && c) {
+        fn(b, y, y_span);
+        fn(b, c, c_span);
+    }
+}
+
+static __attribute__((noinline))
+int xm6_live_or_preview_hdf_begin_internal(struct z8_xm6_bridge *b, uint8_t xm6_mode,
+                                           uint8_t *y_cpu, uint8_t *c_cpu,
+                                           uint64_t y_dma, uint64_t c_dma,
+                                           uint32_t width, uint32_t height,
+                                           uint32_t y_stride, uint32_t c_stride,
+                                           uint8_t hdf_level, int is_preview,
+                                           const Z8Xm6HdfFusedArgs *fused,
+                                           Z8Xm6AsyncPreviewToken *tok_out)
+{
+    if (tok_out) {
+        memset(tok_out, 0, sizeof(*tok_out));
+    }
+    if (!b || !tok_out || xm6_mode != Z8_XM6_MODE_AUTO) {
         return Z8_XM6_LIVE_FALLBACK;
     }
     /* V71.7-r7: Check hardware presence ONLY before lock (NEVER mailbox_idle before acquiring
@@ -1338,33 +1510,19 @@ static int xm6_live_or_preview_hdf_nv12(struct z8_xm6_bridge *b, uint8_t xm6_mod
         z8_xm6_record_fallback(b, Z8_XM6_ERR_NOT_READY);
         return Z8_XM6_LIVE_FALLBACK;
     }
-    if (is_preview) {
-        /* Preview-only 5s auto-recovering cooldown; NEVER reads/writes live_soft_disabled! */
-        uint64_t p_until = __atomic_load_n(&b->preview_backoff_until_us, __ATOMIC_ACQUIRE);
-        if (p_until != 0U) {
-            uint64_t now = hw_time_us(b);
-            if (now < p_until) {
-                __atomic_fetch_add(&b->fallback_cnt, 1U, __ATOMIC_RELAXED);
-                return Z8_XM6_LIVE_FALLBACK;
-            }
-            __atomic_store_n(&b->preview_backoff_until_us, 0U, __ATOMIC_RELEASE);
-        }
-    } else {
-        /* 2-Tier Soft Live Backoff: skip Live submit while backed off or soft-disabled,
-         * keeping global breaker_tripped == 0 so Still HDF/Grain & Op12 stay active. */
-        if (__atomic_load_n(&b->live_soft_disabled, __ATOMIC_ACQUIRE) != 0U) {
+    /* Preview uses isolated preview_backoff_until_us; Live uses live_soft_disabled + live_backoff_until_us */
+    if (!is_preview && __atomic_load_n(&b->live_soft_disabled, __ATOMIC_ACQUIRE) != 0U) {
+        __atomic_fetch_add(&b->fallback_cnt, 1U, __ATOMIC_RELAXED);
+        return Z8_XM6_LIVE_FALLBACK;
+    }
+    uint64_t *backoff_ptr = is_preview ? &b->preview_backoff_until_us : &b->live_backoff_until_us;
+    uint64_t backoff_until = __atomic_load_n(backoff_ptr, __ATOMIC_ACQUIRE);
+    if (backoff_until != 0U) {
+        if (hw_time_us(b) < backoff_until) {
             __atomic_fetch_add(&b->fallback_cnt, 1U, __ATOMIC_RELAXED);
             return Z8_XM6_LIVE_FALLBACK;
         }
-        uint64_t backoff_until = __atomic_load_n(&b->live_backoff_until_us, __ATOMIC_ACQUIRE);
-        if (backoff_until != 0U) {
-            uint64_t now = hw_time_us(b);
-            if (now < backoff_until) {
-                __atomic_fetch_add(&b->fallback_cnt, 1U, __ATOMIC_RELAXED);
-                return Z8_XM6_LIVE_FALLBACK;
-            }
-            __atomic_store_n(&b->live_backoff_until_us, 0U, __ATOMIC_RELEASE);
-        }
+        __atomic_store_n(backoff_ptr, 0U, __ATOMIC_RELEASE);
     }
     /* V71.7-r5:
      *   - 1024x{680,682} NV12: Slot 41 LIVE_256_YC (both Live Photo and Layer 0 LCD).
@@ -1407,8 +1565,11 @@ static int xm6_live_or_preview_hdf_nv12(struct z8_xm6_bridge *b, uint8_t xm6_mod
 
     /* Hoist pre-submit D-Cache clean+invalidate BEFORE xm6_busy (buffers are caller-private),
      * overlapping 0.2 ms cache flush with any active peer XM6 job and shortening lock hold! */
-    z8_xm6_dcache_civac(b, y_cpu, y_span);
-    z8_xm6_dcache_civac(b, c_cpu, c_span);
+    xm6_dcache_nv12(b, y_cpu, c_cpu, y_span, c_span, 0);
+    if (fused && (fused->fused_flags & Z8_XM6_HDF_FLAG_TEE_LBUF) != 0U &&
+        (fused->req_flags & V71R7_XM6_FUSED_REQ_TEE_CLEAN) == 0U) {
+        xm6_dcache_nv12(b, fused->tee_y_cpu, fused->tee_c_cpu, y_span, c_span, 0);
+    }
 
     uint32_t wait_ms = (still_busy != 0U)
                            ? 0U
@@ -1432,55 +1593,116 @@ static int xm6_live_or_preview_hdf_nv12(struct z8_xm6_bridge *b, uint8_t xm6_mod
         return Z8_XM6_LIVE_FALLBACK;
     }
 
+    uint32_t in_dsp = 0U, out_dsp = 0U;
+    uint16_t prep_err = xm6_prepare_hdf_dsp_locked(b, y_dsp, c_dsp, y_dsp, c_dsp,
+                                                   width, height, y_stride, c_stride,
+                                                   hdf_level, hdf_mode,
+                                                   Z8_XM6_FMT_NV12,
+                                                   ext_ws_dsp, Z8_XM6_HDF_EXT_WS_BYTES,
+                                                   fused, &in_dsp, &out_dsp);
+    if (prep_err != Z8_XM6_ERR_OK) {
+        xm6_release_core0(b);
+        z8_xm6_record_fallback(b, prep_err);
+        return Z8_XM6_LIVE_FALLBACK;
+    }
+
     uint32_t timeout_ms = is_preview ? (is_evf_1280 ? 30U : 25U) : (uint32_t)Z8_XM6_TIMEOUT_LIVE_MS;
     int live_kind = is_preview ? 2 : 1;
+    uint64_t t0 = xm6_submit_async_locked(b, Z8_XM6_SLOT_HDF, in_dsp, out_dsp,
+                                          timeout_ms, live_kind);
 
+    tok_out->y_cpu      = y_cpu;
+    tok_out->c_cpu      = c_cpu;
+    tok_out->t0_us      = t0;
+    tok_out->y_span     = y_span;
+    tok_out->c_span     = c_span;
+    tok_out->timeout_ms = timeout_ms;
+    tok_out->active     = 1U;
+    if (fused && (fused->fused_flags != 0U || fused->req_flags != 0U)) {
+        tok_out->fused_magic   = V71R7_XM6_FUSED_REQ_MAGIC;
+        tok_out->req_flags     = fused->req_flags;
+        tok_out->applied_flags = fused->applied_flags;
+        tok_out->live_slot     = fused->live_slot;
+        tok_out->tee_y_cpu     = fused->tee_y_cpu;
+        tok_out->tee_c_cpu     = fused->tee_c_cpu;
+    }
+    return Z8_XM6_LIVE_OK;
+}
+
+static int xm6_live_or_preview_hdf_finish_internal(struct z8_xm6_bridge *b,
+                                                   Z8Xm6AsyncPreviewToken *tok,
+                                                   int is_preview)
+{
+    if (!b || !tok || !tok->active) {
+        return Z8_XM6_LIVE_FALLBACK;
+    }
+    int live_kind = is_preview ? 2 : 1;
     uint32_t dsp_st = Z8_XM6_DSP_STATUS_SENTINEL;
     uint32_t dt_us = 0U;
     int hung_dma = 0;
-    uint16_t err = xm6_dispatch_hdf_dsp_locked(b, y_dsp, c_dsp, y_dsp, c_dsp,
-                                               width, height, y_stride, c_stride,
-                                               hdf_level, hdf_mode,
-                                               Z8_XM6_FMT_NV12,
-                                               ext_ws_dsp, Z8_XM6_HDF_EXT_WS_BYTES,
-                                               timeout_ms, live_kind,
-                                               &dsp_st, &dt_us, &hung_dma);
+    uint16_t err = xm6_wait_finish_locked(b, Z8_XM6_SLOT_HDF, tok->t0_us, tok->timeout_ms,
+                                          live_kind, &dsp_st, &dt_us, &hung_dma);
     xm6_release_core0(b);
+    tok->active = 0U;
 
+    int rc;
+    int inv_bank = 0;
+    int inv_tee = 0;
     if (err == Z8_XM6_ERR_OK) {
         if (is_preview) {
             __atomic_store_n(&b->preview_timeout_streak, 0U, __ATOMIC_RELEASE);
             __atomic_store_n(&b->preview_backoff_until_us, 0U, __ATOMIC_RELEASE);
         } else {
-            /* Successful Live HDF resets soft backoff streak */
             __atomic_store_n(&b->live_timeout_streak, 0U, __ATOMIC_RELEASE);
             __atomic_store_n(&b->live_backoff_until_us, 0U, __ATOMIC_RELEASE);
             __atomic_store_n(&b->live_soft_disabled, 0U, __ATOMIC_RELEASE);
         }
-        /* Post-submit: invalidate CPU cache so CPU0/Layer0 reads fresh DRAM output */
-        z8_xm6_dcache_civac(b, y_cpu, y_span);
-        z8_xm6_dcache_civac(b, c_cpu, c_span);
+        int is_fused = (tok->fused_magic == V71R7_XM6_FUSED_REQ_MAGIC);
+        inv_bank = !is_fused || (tok->req_flags & V71R7_XM6_FUSED_REQ_SKIP_IVAC) == 0U;
+        inv_tee  = is_fused && (tok->applied_flags & V71R7_XM6_FUSED_OUT_TEE_LBUF) != 0U;
         uint32_t clamped_us = (dt_us > 65535U) ? 65535U : dt_us;
         __atomic_store_n(&b->last_live_us, clamped_us, __ATOMIC_RELAXED);
         __atomic_fetch_add(&b->live_ok, 1U, __ATOMIC_RELAXED);
-        return Z8_XM6_LIVE_OK;
+        rc = Z8_XM6_LIVE_OK;
+    } else {
+        tok->applied_flags = 0U;
+        __atomic_fetch_add(&b->fallback_cnt, 1U, __ATOMIC_RELAXED);
+        if (err == Z8_XM6_ERR_IOMMU_OOB || err == Z8_XM6_ERR_ENQUEUE_FAIL ||
+            err == Z8_XM6_ERR_ALLOC_FAIL ||
+            (err == Z8_XM6_ERR_DSP_ERR && dsp_st == Z8_XM6_DSP_ERR_BAD_PARAM)) {
+            return Z8_XM6_LIVE_FALLBACK;
+        }
+        if (hung_dma != 0) {
+            return Z8_XM6_LIVE_HUNG_DMA;
+        }
+        inv_bank = 1;
+        inv_tee  = 1;
+        rc = Z8_XM6_LIVE_SKIP_DIRTY;
     }
 
-    __atomic_fetch_add(&b->fallback_cnt, 1U, __ATOMIC_RELAXED);
-    if (err == Z8_XM6_ERR_IOMMU_OOB || err == Z8_XM6_ERR_ENQUEUE_FAIL ||
-        err == Z8_XM6_ERR_ALLOC_FAIL ||
-        (err == Z8_XM6_ERR_DSP_ERR && dsp_st == Z8_XM6_DSP_ERR_BAD_PARAM)) {
+    if (inv_bank) {
+        xm6_dcache_nv12(b, tok->y_cpu, tok->c_cpu, tok->y_span, tok->c_span, 1);
+    }
+    if (inv_tee) {
+        xm6_dcache_nv12(b, tok->tee_y_cpu, tok->tee_c_cpu, tok->y_span, tok->c_span, 1);
+    }
+    return rc;
+}
+
+static int xm6_live_or_preview_hdf_nv12(struct z8_xm6_bridge *b, uint8_t xm6_mode,
+                                        uint8_t *y_cpu, uint8_t *c_cpu,
+                                        uint64_t y_dma, uint64_t c_dma,
+                                        uint32_t width, uint32_t height,
+                                        uint32_t y_stride, uint32_t c_stride,
+                                        uint8_t hdf_level, int is_preview)
+{
+    Z8Xm6AsyncPreviewToken tok;
+    if (xm6_live_or_preview_hdf_begin_internal(b, xm6_mode, y_cpu, c_cpu, y_dma, c_dma,
+                                               width, height, y_stride, c_stride,
+                                               hdf_level, is_preview, 0, &tok) != Z8_XM6_LIVE_OK) {
         return Z8_XM6_LIVE_FALLBACK;
     }
-    if (hung_dma != 0) {
-        /* True DSP hang (not drained after 120 ms): DO NOT dcache_civac live DMA buffer;
-         * caller MUST quarantine this buffer/bank instead of reusing or freeing it! */
-        return Z8_XM6_LIVE_HUNG_DMA;
-    }
-    /* Drained timeout / DSP error: invalidate cache and skip 1 torn frame */
-    z8_xm6_dcache_civac(b, y_cpu, y_span);
-    z8_xm6_dcache_civac(b, c_cpu, c_span);
-    return Z8_XM6_LIVE_SKIP_DIRTY;
+    return xm6_live_or_preview_hdf_finish_internal(b, &tok, is_preview);
 }
 
 int z8_xm6_live_hdf_nv12(struct z8_xm6_bridge *b, uint8_t xm6_mode,
@@ -1503,6 +1725,61 @@ int z8_xm6_preview_hdf_nv12(struct z8_xm6_bridge *b, uint8_t xm6_mode,
 {
     return xm6_live_or_preview_hdf_nv12(b, xm6_mode, y_cpu, c_cpu, y_dma, c_dma,
                                         width, height, y_stride, c_stride, hdf_level, 1);
+}
+
+int z8_xm6_preview_hdf_nv12_begin(struct z8_xm6_bridge *b, uint8_t xm6_mode,
+                                  uint8_t *y_cpu, uint8_t *c_cpu,
+                                  uint64_t y_dma, uint64_t c_dma,
+                                  uint32_t width, uint32_t height,
+                                  uint32_t y_stride, uint32_t c_stride,
+                                  uint8_t hdf_level,
+                                  Z8Xm6AsyncPreviewToken *tok_out)
+{
+    return xm6_live_or_preview_hdf_begin_internal(b, xm6_mode, y_cpu, c_cpu, y_dma, c_dma,
+                                                  width, height, y_stride, c_stride,
+                                                  hdf_level, 1, 0, tok_out);
+}
+
+int z8_xm6_preview_hdf_nv12_begin_ex(struct z8_xm6_bridge *b, uint8_t xm6_mode,
+                                     uint8_t *y_cpu, uint8_t *c_cpu,
+                                     uint64_t y_dma, uint64_t c_dma,
+                                     uint32_t width, uint32_t height,
+                                     uint32_t y_stride, uint32_t c_stride,
+                                     uint8_t hdf_level,
+                                     uint8_t fused_flags,
+                                     uint32_t gtile_dsp,
+                                     uint8_t *tee_y_cpu, uint8_t *tee_c_cpu,
+                                     uint32_t tee_y_dsp, uint32_t tee_c_dsp,
+                                     uint8_t req_flags,
+                                     uint8_t applied_flags,
+                                     int8_t live_slot,
+                                     Z8Xm6AsyncPreviewToken *tok_out)
+{
+    Z8Xm6HdfFusedArgs fused = {
+        .fused_flags   = fused_flags,
+        .req_flags     = req_flags,
+        .applied_flags = applied_flags,
+        .live_slot     = live_slot,
+        .gtile_dsp     = gtile_dsp,
+        .tee_y_dsp     = tee_y_dsp,
+        .tee_c_dsp     = tee_c_dsp,
+        .tee_y_cpu     = tee_y_cpu,
+        .tee_c_cpu     = tee_c_cpu
+    };
+    return xm6_live_or_preview_hdf_begin_internal(b, xm6_mode, y_cpu, c_cpu, y_dma, c_dma,
+                                                  width, height, y_stride, c_stride,
+                                                  hdf_level, 1, &fused, tok_out);
+}
+
+int z8_xm6_preview_hdf_nv12_poll_done(struct z8_xm6_bridge *b)
+{
+    return (b && __atomic_load_n(&b->done_flag, __ATOMIC_ACQUIRE) != 0U) ? 1 : 0;
+}
+
+int z8_xm6_preview_hdf_nv12_finish(struct z8_xm6_bridge *b,
+                                   Z8Xm6AsyncPreviewToken *tok)
+{
+    return xm6_live_or_preview_hdf_finish_internal(b, tok, 1);
 }
 
 /* ---- Stock Core 0 Opcode 12 (RGBLUT) 1D Separable .cube Dispatcher ---- */
@@ -1552,9 +1829,7 @@ int z8_xm6_rgblut_nv16(struct z8_xm6_bridge *b, uint8_t xm6_mode,
     if (!b || xm6_mode != Z8_XM6_MODE_AUTO || !curves) {
         return Z8_XM6_STILL_FALLBACK_CLEAN;
     }
-    if (!xm6_core0_hw_present_ready(b, xm6_mode) ||
-        (__atomic_load_n(&b->xm6_busy, __ATOMIC_ACQUIRE) == 0U &&
-         !z8_xm6_core0_mailbox_idle(b))) {
+    if (!z8_xm6_core0_hw_ready(b, xm6_mode)) {
         z8_xm6_record_fallback(b, Z8_XM6_ERR_NOT_READY);
         return Z8_XM6_STILL_FALLBACK_CLEAN;
     }
@@ -1629,21 +1904,8 @@ int z8_xm6_rgblut_nv16(struct z8_xm6_bridge *b, uint8_t xm6_mode,
         }
     }
 
-    __atomic_fetch_add(&b->still_in_flight, 1U, __ATOMIC_ACQ_REL);
-    if (!xm6_try_acquire_core0(b, 30U)) {
-        __atomic_fetch_sub(&b->still_in_flight, 1U, __ATOMIC_RELEASE);
+    if (!xm6_still_acquire_core0(b, xm6_mode)) {
         hw_release_class24(b, &arena_blk);
-        z8_xm6_record_fallback(b, Z8_XM6_ERR_BUSY);
-        return Z8_XM6_STILL_FALLBACK_CLEAN;
-    }
-
-    /* Re-verify hardware & stock mailbox idle words under xm6_busy lock (no TOCTOU) */
-    if (!xm6_core0_hw_present_ready(b, xm6_mode) ||
-        !xm6_wait_mailbox_idle_bounded(b, 2000U)) {
-        xm6_release_core0(b);
-        __atomic_fetch_sub(&b->still_in_flight, 1U, __ATOMIC_RELEASE);
-        hw_release_class24(b, &arena_blk);
-        z8_xm6_record_fallback(b, Z8_XM6_ERR_NOT_READY);
         return Z8_XM6_STILL_FALLBACK_CLEAN;
     }
 
@@ -1747,8 +2009,7 @@ int z8_xm6_rgblut_nv16(struct z8_xm6_bridge *b, uint8_t xm6_mode,
                     memcmp(&in->image, &expected_src, sizeof(expected_src)) != 0 ||
                     memcmp(out, &expected_dst, sizeof(expected_dst)) != 0;
 
-    xm6_release_core0(b);
-    __atomic_fetch_sub(&b->still_in_flight, 1U, __ATOMIC_RELEASE);
+    xm6_still_release_core0(b);
 
     if (uncertain) {
         __atomic_store_n(&b->breaker_tripped, 1U, __ATOMIC_RELEASE);
@@ -1957,6 +2218,9 @@ static uint32_t diag_count_diff(const uint8_t *a, const uint8_t *b, size_t n)
     return diff;
 }
 
+#if !defined(FILMSIM_HOST_TEST) && !defined(Z8_XM6_HOST_TEST) && !defined(V71R7_HOST_TEST) && defined(__aarch64__)
+__attribute__((section(".v71r7_lut_menu.cold")))
+#endif
 void z8_xm6_run_diag_ex(struct z8_xm6_bridge *b,
                         const void *zf_raw_buf,
                         uint32_t zf_raw_loaded,

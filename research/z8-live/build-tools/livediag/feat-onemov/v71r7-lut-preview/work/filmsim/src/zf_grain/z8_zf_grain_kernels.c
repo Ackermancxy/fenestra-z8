@@ -194,6 +194,36 @@ void zf_grain_copy_u8_fast(uint8_t *dst, const uint8_t *src, uint32_t n)
     }
 }
 
+void zf_grain_copy_u8_nontemporal(uint8_t *dst, const uint8_t *src, uint32_t n)
+{
+#if ZF_GRAIN_NEON
+    if ((((uintptr_t)dst) & 15U) != 0U) {
+        zf_grain_copy_u8_fast(dst, src, n);
+        return;
+    }
+    const uint8_t *ps = src;
+    uint8_t *pd = dst;
+    uint32_t i = 0U;
+    ZF_NO_UNROLL
+    for (; i + 64U <= n; i += 64U) {
+        __asm__ volatile(
+            "prfm pldl1strm, [%0, #256]\n\t"
+            "ld1 {v0.16b, v1.16b, v2.16b, v3.16b}, [%0], #64\n\t"
+            "stnp q0, q1, [%1]\n\t"
+            "stnp q2, q3, [%1, #32]\n\t"
+            "add %1, %1, #64"
+            : "+r"(ps), "+r"(pd)
+            :
+            : "v0", "v1", "v2", "v3", "memory");
+    }
+    if (i < n) {
+        zf_grain_copy_u8_fast(pd, ps, n - i);
+    }
+#else
+    zf_grain_copy_u8_fast(dst, src, n);
+#endif
+}
+
 void zf_grain_scale_map_s16(const int16_t *map_a, uint32_t count,
                             uint32_t blend_w, int16_t *out)
 {
@@ -1100,24 +1130,30 @@ void zf_grain_add_delta_u8_row(const uint8_t *src_y, const int16_t *delta,
     }
 }
 
-void z8_zf_grain_live_apply_tile_y_rows_clean(uint8_t *y, uint32_t y_stride,
-                                              uint32_t width,
-                                              uint32_t first_row, uint32_t end_row,
-                                              const int8_t *tile512x256,
-                                              int clean_dcache)
+void z8_zf_grain_live_apply_tile_y_rows_clean_tee(uint8_t *y, uint32_t y_stride,
+                                                  uint32_t width,
+                                                  uint32_t first_row, uint32_t end_row,
+                                                  const int8_t *tile512x256,
+                                                  int clean_dcache,
+                                                  uint8_t *tee_y_dst, uint32_t tee_y_stride,
+                                                  int tee_post_grain)
 {
-    if (!y || !tile512x256 || width == 0U || first_row >= end_row || y_stride < width) {
+    if (!y || !tile512x256 || width == 0U || first_row >= end_row || y_stride < width ||
+        (tee_y_dst && tee_y_stride < width)) {
         return;
     }
 
 #if ZF_GRAIN_NEON
-    uint8x16_t v64 = vdupq_n_u8(64U);
+    uint8x16_t v32    = vdupq_n_u8(32U);
+    uint8x16_t v64    = vdupq_n_u8(64U);
+    uint8x16_t v_post = vdupq_n_u8(tee_post_grain ? 0xFFU : 0U);
 #endif
     const uint32_t tw_mask = Z8_ZF_LIVE_TILE_W - 1U;
     const uint32_t th_mask = Z8_ZF_LIVE_TILE_H - 1U;
 
     for (uint32_t row_y = first_row; row_y < end_row; ++row_y) {
         uint8_t *row = y + (size_t)row_y * y_stride;
+        uint8_t *tee_row = tee_y_dst ? (tee_y_dst + (size_t)row_y * tee_y_stride) : 0;
         const int8_t *trow = tile512x256 + (size_t)(row_y & th_mask) * Z8_ZF_LIVE_TILE_W;
         uint32_t tx = ((row_y >> 8) * Z8_ZF_LIVE_TILE_TWIST) & tw_mask;
         uint32_t x = 0U;
@@ -1128,12 +1164,15 @@ void z8_zf_grain_live_apply_tile_y_rows_clean(uint8_t *y, uint32_t y_stride,
             if (seg > rem) seg = rem;
 
             uint8_t *prow = row + x;
+            uint8_t *tee_prow = tee_row ? (tee_row + x) : 0;
             const int8_t *pg = trow + tx;
             uint32_t i = 0U;
 
 #if ZF_GRAIN_NEON
             const uint8_t *ps = prow;
             uint8_t *pd = prow;
+            uint8_t *tpd = tee_prow;
+            int tee_stnp = (tpd != 0) && ((((uintptr_t)tpd) & 15U) == 0U);
             const int8_t *pg_n = pg;
             ZF_NO_UNROLL
             for (; i + 32U <= seg; i += 32U) {
@@ -1141,38 +1180,48 @@ void z8_zf_grain_live_apply_tile_y_rows_clean(uint8_t *y, uint32_t y_stride,
                     __builtin_prefetch(ps + 128U, 1, 0);
                     __builtin_prefetch(pg_n + 128U, 0, 1);
                 }
-                /* 2-stream interleaved 32-px NEON (hides Cortex-A53 RAW latency, 0 Q-spills, 0-diff) */
-                uint8x16_t y0   = zf_ld1_u8_inc(&ps);
-                uint8x16_t y1   = zf_ld1_u8_inc(&ps);
-                int8x16_t  g0   = zf_ld1_s8_inc(&pg_n);
-                int8x16_t  g1   = zf_ld1_s8_inc(&pg_n);
+                uint8x16_t y0 = zf_ld1_u8_inc(&ps);
+                uint8x16_t y1 = zf_ld1_u8_inc(&ps);
+                int8x16_t  g0 = zf_ld1_s8_inc(&pg_n);
+                int8x16_t  g1 = zf_ld1_s8_inc(&pg_n);
 
-                uint8x16_t inv0 = vmvnq_u8(y0);
-                uint8x16_t inv1 = vmvnq_u8(y1);
-                uint8x16_t lo0  = vqaddq_u8(y0, y0);
-                uint8x16_t lo1  = vqaddq_u8(y1, y1);
-                uint8x16_t hi0  = vqaddq_u8(inv0, inv0);
-                uint8x16_t hi1  = vqaddq_u8(inv1, inv1);
-                int8x16_t  t0   = vreinterpretq_s8_u8(vminq_u8(vminq_u8(lo0, hi0), v64));
-                int8x16_t  t1   = vreinterpretq_s8_u8(vminq_u8(vminq_u8(lo1, hi1), v64));
+                /* Fast-path [32, 223]: tone==64 -> sat_u8(y + g) via 1-insn usqadd (0-diff, 0 Q-spills!) */
+                uint8x16_t oob = vmaxq_u8(vsubq_u8(y0, v32), vsubq_u8(y1, v32));
+                uint8x16_t out0, out1;
+                if (__builtin_expect(vmaxvq_u8(oob) <= 191U, 1)) {
+                    out0 = vsqaddq_u8(y0, g0);
+                    out1 = vsqaddq_u8(y1, g1);
+                } else {
+                    out0 = live_grain_apply16_srshr(y0, g0, v64);
+                    out1 = live_grain_apply16_srshr(y1, g1, v64);
+                }
+                zf_st1_u8_inc(&pd, out0);
+                zf_st1_u8_inc(&pd, out1);
 
-                int16x8_t  p0lo = vrshrq_n_s16(vmull_s8(vget_low_s8(g0), vget_low_s8(t0)), 6);
-                int16x8_t  p1lo = vrshrq_n_s16(vmull_s8(vget_low_s8(g1), vget_low_s8(t1)), 6);
-                int16x8_t  p0hi = vrshrq_n_s16(vmull_high_s8(g0, t0), 6);
-                int16x8_t  p1hi = vrshrq_n_s16(vmull_high_s8(g1, t1), 6);
-
-                int16x8_t  s0lo = vreinterpretq_s16_u16(vaddw_u8(vreinterpretq_u16_s16(p0lo), vget_low_u8(y0)));
-                int16x8_t  s1lo = vreinterpretq_s16_u16(vaddw_u8(vreinterpretq_u16_s16(p1lo), vget_low_u8(y1)));
-                int16x8_t  s0hi = vreinterpretq_s16_u16(vaddw_high_u8(vreinterpretq_u16_s16(p0hi), y0));
-                int16x8_t  s1hi = vreinterpretq_s16_u16(vaddw_high_u8(vreinterpretq_u16_s16(p1hi), y1));
-
-                zf_st1_u8_inc(&pd, vcombine_u8(vqmovun_s16(s0lo), vqmovun_s16(s0hi)));
-                zf_st1_u8_inc(&pd, vcombine_u8(vqmovun_s16(s1lo), vqmovun_s16(s1hi)));
+                if (tpd) {
+                    uint8x16_t ty0 = vbslq_u8(v_post, out0, y0);
+                    uint8x16_t ty1 = vbslq_u8(v_post, out1, y1);
+                    if (tee_stnp) {
+                        __asm__ volatile(
+                            "stnp %q1, %q2, [%0]\n\t"
+                            "add %0, %0, #32"
+                            : "+r"(tpd)
+                            : "w"(ty0), "w"(ty1)
+                            : "memory");
+                    } else {
+                        zf_st1_u8_inc(&tpd, ty0);
+                        zf_st1_u8_inc(&tpd, ty1);
+                    }
+                }
             }
             if (i + 16U <= seg) {
                 uint8x16_t y0 = zf_ld1_u8_inc(&ps);
                 int8x16_t  g0 = zf_ld1_s8_inc(&pg_n);
-                zf_st1_u8_inc(&pd, live_grain_apply16_srshr(y0, g0, v64));
+                uint8x16_t out0 = live_grain_apply16_srshr(y0, g0, v64);
+                zf_st1_u8_inc(&pd, out0);
+                if (tpd) {
+                    zf_st1_u8_inc(&tpd, vbslq_u8(v_post, out0, y0));
+                }
                 i += 16U;
             }
             ZF_NO_VEC_TAIL
@@ -1184,7 +1233,11 @@ void z8_zf_grain_live_apply_tile_y_rows_clean(uint8_t *y, uint32_t y_stride,
                 uint32_t t = (lo < hi) ? lo : hi;
                 if (t > 64U) t = 64U;
                 int32_t delta = asr_s32((int32_t)pg[i] * (int32_t)t + 32, 6U);
-                prow[i] = clamp_u8((int32_t)yv + delta);
+                uint8_t out_y = clamp_u8((int32_t)yv + delta);
+                prow[i] = out_y;
+                if (tee_prow) {
+                    tee_prow[i] = tee_post_grain ? out_y : (uint8_t)yv;
+                }
             }
 
             x += seg;
@@ -1195,6 +1248,15 @@ void z8_zf_grain_live_apply_tile_y_rows_clean(uint8_t *y, uint32_t y_stride,
         if (clean_dcache) {
             uintptr_t cp = (uintptr_t)row & ~(uintptr_t)63U;
             uintptr_t cend = ((uintptr_t)row + width + 63U) & ~(uintptr_t)63U;
+            while (cp + 256U <= cend) {
+                __asm__ volatile(
+                    "dc cvac, %0\n\t"
+                    "dc cvac, %1\n\t"
+                    "dc cvac, %2\n\t"
+                    "dc cvac, %3"
+                    :: "r"(cp), "r"(cp + 64U), "r"(cp + 128U), "r"(cp + 192U) : "memory");
+                cp += 256U;
+            }
             for (; cp < cend; cp += 64U) {
                 __asm__ volatile("dc cvac, %0" :: "r"(cp) : "memory");
             }
@@ -1208,6 +1270,19 @@ void z8_zf_grain_live_apply_tile_y_rows_clean(uint8_t *y, uint32_t y_stride,
 #else
     (void)clean_dcache;
 #endif
+}
+
+__attribute__((noinline))
+void z8_zf_grain_live_apply_tile_y_rows_clean(uint8_t *y, uint32_t y_stride,
+                                              uint32_t width,
+                                              uint32_t first_row, uint32_t end_row,
+                                              const int8_t *tile512x256,
+                                              int clean_dcache)
+{
+    z8_zf_grain_live_apply_tile_y_rows_clean_tee(y, y_stride, width,
+                                                 first_row, end_row,
+                                                 tile512x256, clean_dcache,
+                                                 0, 0U, 0);
 }
 
 void z8_zf_grain_live_apply_tile_y_rows(uint8_t *y, uint32_t y_stride,

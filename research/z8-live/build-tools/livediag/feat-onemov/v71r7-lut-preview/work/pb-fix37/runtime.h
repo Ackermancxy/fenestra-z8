@@ -45,7 +45,8 @@ typedef struct PbRuntime {
     /* v37, appended: earlier offsets unchanged. */
     LpClip clip;                 /* preview pictures inside the Live MOV */
     uint8_t *jpeg;LpJpeg *decoder;
-    uint32_t clip_mode,decode_errors,badge_heals,reserved37;
+    uint32_t clip_mode,decode_errors,badge_heals;
+    _Atomic uint32_t standby_pause;
     uint64_t last_key_us,badge_present_us;
     /* preview sound through the stock audio application service */
     struct { uint64_t link[3],callback;uint32_t id,pad;void *payload;uint64_t ctx; } audio_msg;

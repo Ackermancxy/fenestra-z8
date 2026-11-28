@@ -7,7 +7,7 @@
     "budget_bytes": 61440
   },
   "preimages": {
-    "stage0_sha256": "ffed106403d0e7367a045b3ad3b99512b17f8cb1bffd010398c4fa2df823f398",
+    "stage0_sha256": "b15745ab5e090d5063ea4da9f90332388d0696e7b4bce4f15c5ae2a5b3d12598",
     "stage0_bytes": 81807709,
     "parent_pointer_va": "0xa028f5670",
     "parent_pointer_file": "0x4c00670",

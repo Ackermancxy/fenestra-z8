@@ -1,83 +1,103 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* V71.7 NV12 (4:2:0) 4 MiB Tagged YCbCr Cache Scalar Frame Kernel.
- * Adapted from Fenestra-Z8-C311-source/modules/lut_preview/layer0_color.c.
+/* V71.7-r11 NV12 (4:2:0) 4 MiB Pre-Filled Direct-Lookup 64x64x256 YCbCr LUT Scalar Kernel.
+ * Zero-miss, zero-tag, 4-phase Bayer chroma dither matching AArch64 NEON bit-for-bit.
  * Strictly scalar (-mgeneral-regs-only), zero FP, zero SIMD, zero .data/.bss.
  */
 #include "layer0_color.h"
 
-static __attribute__((noinline)) uint32_t cache_miss(
-    const JpegCube *cube, uint32_t *slot,
-    unsigned luma, unsigned cb, unsigned cr, uint32_t key)
+void layer0_fill_direct_4mib(const JpegCube *cube, uint32_t *table,
+                             uint32_t first_cr, uint32_t end_cr)
 {
-    uint32_t value = __atomic_load_n(slot, __ATOMIC_RELAXED);
-    if ((value & UINT32_C(0xff000000)) != key) {
-        value = key | jpeg_cube_sample(cube, luma, jpeg_cube_chroma(cb, cr));
-        __atomic_store_n(slot, value, __ATOMIC_RELAXED);
+    if (!cube || !table || cube->grid < 2u || cube->grid > CUBE_MAX_GRID) {
+        return;
     }
-    return value;
+    if (end_cr > 64u) {
+        end_cr = 64u;
+    }
+    if (first_cr >= end_cr) {
+        return;
+    }
+    for (uint32_t cr6 = first_cr; cr6 < end_cr; ++cr6) {
+        unsigned cr = cr6 << 2;
+        for (uint32_t cb6 = 0u; cb6 < 64u; ++cb6) {
+            JpegCubeChroma off = jpeg_cube_chroma(cb6 << 2, cr);
+            uint32_t *col = table + ((cr6 << 14) | (cb6 << 8));
+            uint32_t p0 = jpeg_cube_sample(cube, 0u, off);
+            for (uint32_t k = 0u; k < 32u; ++k) {
+                uint32_t next_y = (k < 31u) ? ((k + 1u) << 3) : 255u;
+                uint32_t p1 = jpeg_cube_sample(cube, next_y, off);
+                unsigned oy  = (p0 & 255u) * 8u + 4u;
+                unsigned ocb = ((p0 >> 8) & 255u) * 8u + 4u;
+                unsigned ocr = ((p0 >> 16) & 255u) * 8u + 4u;
+                int dy  = (int)(p1 & 255u) - (int)(p0 & 255u);
+                int dcb = (int)((p1 >> 8) & 255u) - (int)((p0 >> 8) & 255u);
+                int dcr = (int)((p1 >> 16) & 255u) - (int)((p0 >> 16) & 255u);
+                col[0] = p0;
+                for (unsigned f = 1u; f < 8u; ++f) {
+                    oy  = (unsigned)((int)oy  + dy);
+                    ocb = (unsigned)((int)ocb + dcb);
+                    ocr = (unsigned)((int)ocr + dcr);
+                    col[f] = (oy >> 3) | ((ocb >> 3) << 8) | ((ocr >> 3) << 16);
+                }
+                if (k == 31u) {
+                    col[7] = p1;
+                }
+                col += 8u;
+                p0 = p1;
+            }
+        }
+    }
 }
 
-static inline __attribute__((always_inline)) void grade_pair(
-    const JpegCube *cube, uint32_t *cache,
-    const uint8_t *src_y, const uint8_t *src_y1, const uint8_t *src_uv,
-    uint8_t *dst_y, uint8_t *dst_y1, uint8_t *dst_uv, unsigned width)
+void layer0_grade_nv12_pair_direct(const uint32_t *table,
+                                   const uint8_t *src_y, const uint8_t *src_y1,
+                                   const uint8_t *src_uv,
+                                   uint8_t *dst_y, uint8_t *dst_y1,
+                                   uint8_t *dst_uv, unsigned width,
+                                   unsigned row_phase)
 {
-    for (unsigned x = 0u; x < width; x += 2u) {
-        unsigned cb = src_uv[x];
-        unsigned cr = src_uv[x + 1u];
-        uint32_t key = (1u + (cb >> 6) + ((cr >> 6) << 2)) << 24;
-        uint32_t *page = cache + (((cr & 63u) << 14) | ((cb & 63u) << 8));
-        unsigned y00 = src_y[x],  y01 = src_y[x + 1u];
-        unsigned y10 = src_y1[x], y11 = src_y1[x + 1u];
+    if (!table || !src_y || !src_y1 || !src_uv || !dst_y || !dst_y1 || !dst_uv) {
+        return;
+    }
+    unsigned w = width & ~1u;
+    unsigned d_even = row_phase ? 3u : 0u;
+    unsigned d_odd  = row_phase ? 1u : 2u;
 
-        uint32_t a = __atomic_load_n(&page[y00], __ATOMIC_RELAXED);
-        uint32_t b = __atomic_load_n(&page[y01], __ATOMIC_RELAXED);
-        uint32_t c = __atomic_load_n(&page[y10], __ATOMIC_RELAXED);
-        uint32_t d = __atomic_load_n(&page[y11], __ATOMIC_RELAXED);
+    for (unsigned x = 0u; x < w; x += 2u) {
+        unsigned d = (x & 2u) ? d_odd : d_even;
+        unsigned cb_d = (unsigned)src_uv[x] + d;
+        unsigned cr_d = (unsigned)src_uv[x + 1u] + d;
+        if (cb_d > 255u) {
+            cb_d = 255u;
+        }
+        if (cr_d > 255u) {
+            cr_d = 255u;
+        }
+        const uint32_t *page = table + (((cr_d >> 2) << 14) | ((cb_d >> 2) << 8));
+        uint32_t a = page[src_y[x]];
+        uint32_t b = page[src_y[x + 1u]];
+        uint32_t c = page[src_y1[x]];
+        uint32_t e = page[src_y1[x + 1u]];
 
-        if (__builtin_expect((a & UINT32_C(0xff000000)) != key, 0)) {
-            a = cache_miss(cube, &page[y00], y00, cb, cr, key);
-        }
-        if (__builtin_expect((b & UINT32_C(0xff000000)) != key, 0)) {
-            b = cache_miss(cube, &page[y01], y01, cb, cr, key);
-        }
-        if (__builtin_expect((c & UINT32_C(0xff000000)) != key, 0)) {
-            c = cache_miss(cube, &page[y10], y10, cb, cr, key);
-        }
-        if (__builtin_expect((d & UINT32_C(0xff000000)) != key, 0)) {
-            d = cache_miss(cube, &page[y11], y11, cb, cr, key);
-        }
-
-        dst_y[x]      = (uint8_t)a;
-        dst_y[x + 1u] = (uint8_t)b;
-        dst_y1[x]     = (uint8_t)c;
-        dst_y1[x + 1u]= (uint8_t)d;
+        dst_y[x]       = (uint8_t)a;
+        dst_y[x + 1u]  = (uint8_t)b;
+        dst_y1[x]      = (uint8_t)c;
+        dst_y1[x + 1u] = (uint8_t)e;
 
         unsigned sum_cb = (unsigned)(uint8_t)(a >> 8)  + (uint8_t)(b >> 8) +
-                          (unsigned)(uint8_t)(c >> 8)  + (uint8_t)(d >> 8);
+                          (unsigned)(uint8_t)(c >> 8)  + (uint8_t)(e >> 8);
         unsigned sum_cr = (unsigned)(uint8_t)(a >> 16) + (uint8_t)(b >> 16) +
-                          (unsigned)(uint8_t)(c >> 16) + (uint8_t)(d >> 16);
+                          (unsigned)(uint8_t)(c >> 16) + (uint8_t)(e >> 16);
         dst_uv[x]      = (uint8_t)((sum_cb + 2u) >> 2);
         dst_uv[x + 1u] = (uint8_t)((sum_cr + 2u) >> 2);
     }
 }
 
-void layer0_grade_nv12_pair_scalar(const JpegCube *cube, uint32_t *cache,
-                                   const uint8_t *src_y, const uint8_t *src_y1,
-                                   const uint8_t *src_uv,
-                                   uint8_t *dst_y, uint8_t *dst_y1,
-                                   uint8_t *dst_uv, unsigned width)
-{
-    if (!cube || !cache || !src_y || !src_y1 || !src_uv || !dst_y || !dst_y1 || !dst_uv) {
-        return;
-    }
-    grade_pair(cube, cache, src_y, src_y1, src_uv, dst_y, dst_y1, dst_uv, width & ~1u);
-}
-
 void layer0_grade_nv12_planes(const JpegCube *cube, uint32_t *cache,
                               const Layer0Frame *frame, unsigned first, unsigned end)
 {
-    if (!cube || !cache || !frame || !frame->src_y || !frame->src_uv ||
+    (void)cube;
+    if (!cache || !frame || !frame->src_y || !frame->src_uv ||
         !frame->dst_y || !frame->dst_uv) {
         return;
     }
@@ -96,11 +116,11 @@ void layer0_grade_nv12_planes(const JpegCube *cube, uint32_t *cache,
         size_t suv_off = (size_t)(row >> 1) * suv_stride;
         size_t dy_off  = (size_t)row * dy_stride;
         size_t duv_off = (size_t)(row >> 1) * duv_stride;
-        grade_pair(cube, cache,
-                   frame->src_y + sy_off, frame->src_y + sy_off + sy_stride,
-                   frame->src_uv + suv_off,
-                   frame->dst_y + dy_off, frame->dst_y + dy_off + dy_stride,
-                   frame->dst_uv + duv_off, width);
+        layer0_grade_nv12_pair_direct(cache,
+                                      frame->src_y + sy_off, frame->src_y + sy_off + sy_stride,
+                                      frame->src_uv + suv_off,
+                                      frame->dst_y + dy_off, frame->dst_y + dy_off + dy_stride,
+                                      frame->dst_uv + duv_off, width, row & 2u);
     }
 }
 
@@ -109,8 +129,8 @@ int layer0_grade_nv12_rows(const JpegCube *cube, uint32_t *cache,
                            uint8_t *dst_nv12, size_t dst_bytes,
                            unsigned first_row, unsigned end_row)
 {
-    if (!cube || !cache || !src_nv12 || !dst_nv12 ||
-        cube->grid < 2u || cube->grid > CUBE_MAX_GRID ||
+    if (!cache || !src_nv12 || !dst_nv12 ||
+        (cube && (cube->grid < 2u || cube->grid > CUBE_MAX_GRID)) ||
         src_bytes < REAR_NV12 || dst_bytes < REAR_NV12 ||
         ((first_row | end_row) & 1u) != 0u ||
         first_row > end_row || end_row > REAR_H) {
@@ -134,8 +154,8 @@ int layer0_grade_nv12_rows_neon(const JpegCube *cube, uint32_t *cache,
                                 unsigned width, unsigned height)
 {
     size_t y_bytes = (size_t)width * height;
-    if (!cube || !cache || !src_nv12 || !dst_nv12 ||
-        cube->grid < 2u || cube->grid > CUBE_MAX_GRID ||
+    if (!cache || !src_nv12 || !dst_nv12 ||
+        (cube && (cube->grid < 2u || cube->grid > CUBE_MAX_GRID)) ||
         !width || ((width | height | first_row | end_row) & 1u) != 0u ||
         first_row > end_row || end_row > height ||
         y_bytes > src_bytes || y_bytes / 2u > src_bytes - y_bytes ||
@@ -153,7 +173,8 @@ int layer0_grade_nv12_rows_neon(const JpegCube *cube, uint32_t *cache,
     return 1;
 }
 
-/* ---- V71.7-r7 528 KiB L2-Resident 64x64x33 Pre-Baked YCbCr 3D LUT (Scalar) ---- */
+/* ---- V71.7-r7 528 KiB L2-Resident 64x64x33 Pre-Baked YCbCr 3D LUT (Host Test Only in r8) ---- */
+#ifdef V71R7_HOST_TEST
 
 void layer0_bake_ycbcr_64x64x33(const JpegCube *cube, uint32_t *table,
                                 uint32_t first_cr, uint32_t end_cr)
@@ -245,3 +266,4 @@ void layer0_grade_nv12_baked(const uint32_t *table, const Layer0Frame *frame,
         }
     }
 }
+#endif /* V71R7_HOST_TEST */

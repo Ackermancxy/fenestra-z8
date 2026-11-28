@@ -250,6 +250,19 @@ static int snapshot_read(void *o, uint64_t a, void *d, size_t n)
     return rd_gen(r->p, r->generation, a, d, n);
 }
 
+static __attribute__((noinline, minsize)) void nfsp_set_soft_cancel(struct z8_native_filmsim_photo *p)
+{
+    uint32_t expected = 0u;
+    (void)__atomic_compare_exchange_n(&p->cancel, &expected, 1u, 0,
+                                      __ATOMIC_SEQ_CST, __ATOMIC_RELAXED);
+}
+
+static inline __attribute__((always_inline)) int nfsp_cancel_blocks_engine(const struct z8_native_filmsim_photo *p)
+{
+    uint32_t c = __atomic_load_n(&p->cancel, __ATOMIC_ACQUIRE);
+    return c >= 2u || (c != 0u && !p->committed);
+}
+
 static int cancelled_cb(void *o)
 {
     struct z8_native_filmsim_photo *p = (struct z8_native_filmsim_photo *)o;
@@ -262,7 +275,7 @@ static int cancelled_cb(void *o)
     }
     if (p->ops.pool_valid && !p->ops.pool_valid(p->ops.context)) {
         set_reason(p, Z8_NFSP_POOL);
-        __atomic_store_n(&p->cancel, 1u, __ATOMIC_RELEASE);
+        nfsp_set_soft_cancel(p);
         return 1;
     }
     /* V71.5: 16 ms cooperative time-slice yield via dly_tsk(0), tightening to 3 ms
@@ -300,30 +313,31 @@ static void free_blocks(struct z8_native_filmsim_photo *p)
     p->workspace = 0;
 }
 
-static void reap(struct z8_native_filmsim_photo *p)
+static __attribute__((minsize)) void reap(struct z8_native_filmsim_photo *p)
 {
     int should = 0;
+    int to_quar = 0;
     lock_shot(p);
     uint32_t s = phase_load(p);
     if (p->retire && !p->active_engines && !p->cleanup_active &&
         !(__atomic_load_n(&p->source_gate, __ATOMIC_ACQUIRE) & SOURCE_READERS) &&
         (s == Z8_NFSP_READY || s == Z8_NFSP_BYPASS)) {
         if (p->poisoned >= Z8_NFSP_QUARANTINE_THRESHOLD) {
-            __atomic_store_n(&p->phase, Z8_NFSP_QUARANTINE, __ATOMIC_RELEASE);
-        } else {
-            if (p->committed &&
-                __atomic_load_n(&p->reason, __ATOMIC_RELAXED) != Z8_NFSP_ENGINE_ERROR) {
-                /* Clean committed shot succeeded: reset consecutive engine-error counter. */
-                p->poisoned = 0u;
-            }
-            __atomic_store_n(&p->phase, Z8_NFSP_RETIRING, __ATOMIC_RELEASE);
-            should = 1;
+            to_quar = 1;
+        } else if (p->committed &&
+                   __atomic_load_n(&p->reason, __ATOMIC_RELAXED) != Z8_NFSP_ENGINE_ERROR) {
+            /* Clean committed shot succeeded: reset consecutive engine-error counter. */
+            p->poisoned = 0u;
         }
+        __atomic_store_n(&p->phase, Z8_NFSP_RETIRING, __ATOMIC_RELEASE);
+        should = 1;
     }
     unlock_shot(p);
     if (should) {
         free_blocks(p);
-        __atomic_store_n(&p->phase, Z8_NFSP_IDLE, __ATOMIC_RELEASE);
+        __atomic_store_n(&p->phase,
+                         to_quar ? Z8_NFSP_QUARANTINE : Z8_NFSP_IDLE,
+                         __ATOMIC_RELEASE);
     }
 }
 
@@ -429,7 +443,7 @@ int z8_nfsp_begin(struct z8_native_filmsim_photo *p, uint64_t ctx,
     p->outer_word = outer_word;
     if (__atomic_load_n(&p->cancel_epoch, __ATOMIC_ACQUIRE) != ce) {
         set_reason(p, Z8_NFSP_CANCELLED);
-        __atomic_store_n(&p->cancel, 1u, __ATOMIC_RELEASE);
+        nfsp_set_soft_cancel(p);
     }
     if (!valid || p->retire) {
         set_reason(p, p->retire ? Z8_NFSP_CANCELLED : Z8_NFSP_IDENTITY);
@@ -771,7 +785,7 @@ void z8_nfsp_worker(struct z8_native_filmsim_photo *p)
     if (!p) {
         return;
     }
-    z8_nfsp_reclaim_cancelled(p);
+    z8_nfsp_reclaim_cancelled(p, 0);
     reap(p);
     /* V71 Post-Roll Starvation Fix: defer starting photo_worker (CPU2 prio 30)
      * BEFORE CAS(PENDING->COPY) & BEFORE ~100MB class24 alloc while Live post-roll
@@ -1318,6 +1332,16 @@ void z8_nfsp_worker(struct z8_native_filmsim_photo *p)
                 lut_cache_cpu_dirty = 1;
             }
             nfsp_hb_progress();
+            if (lrc == -2) {
+                hung_dma_abort = 1;
+                abort_reason = Z8_NFSP_TIMEOUT;
+                abort_count_fail = 1;
+                goto abort_shot;
+            }
+            if (lrc == -1) {
+                p->kernel_result = Z8_FS_CANCELLED;
+                goto process_done;
+            }
             if (lrc <= 0) {
                 p->kernel_result = Z8_FS_E_INTERNAL;
                 goto process_done;
@@ -1613,7 +1637,7 @@ process_done:
     nfsp_frame_drop(&frame_held);
 
     __atomic_store_n(&p->phase, Z8_NFSP_READY, __ATOMIC_RELEASE);
-    z8_nfsp_reclaim_cancelled(p);
+    z8_nfsp_reclaim_cancelled(p, 0);
     reap(p);
     return;
 
@@ -1637,34 +1661,58 @@ abort_shot:
     }
 }
 
-void z8_nfsp_cancel(struct z8_native_filmsim_photo *p)
+static __attribute__((noinline, minsize)) void nfsp_cancel_mode(struct z8_native_filmsim_photo *p,
+                                                                uint32_t level)
 {
     if (!p) {
         return;
     }
     __atomic_add_fetch(&p->cancel_epoch, 1u, __ATOMIC_ACQ_REL);
     set_reason(p, Z8_NFSP_CANCELLED);
-    __atomic_store_n(&p->cancel, 1u, __ATOMIC_SEQ_CST);
+    if (level >= 2u) {
+        __atomic_store_n(&p->cancel, 2u, __ATOMIC_SEQ_CST);
+    } else {
+        nfsp_set_soft_cancel(p);
+    }
 }
 
-/* V71.3 Defect 3B: Immediately reclaim uncommitted Class 0x24 photo.blocks when a
- * READY shot has been cancelled before EXPEED 7 engine_begin_ex commits it.
+void z8_nfsp_cancel(struct z8_native_filmsim_photo *p)
+{
+    nfsp_cancel_mode(p, 1u);
+}
+
+void z8_nfsp_cancel_pool(struct z8_native_filmsim_photo *p)
+{
+    nfsp_cancel_mode(p, 2u);
+}
+
+/* V71.3 Defect 3B + V71.7-r17: Reclaim Class 0x24 photo.blocks when a READY shot is
+ * soft-cancelled (uncommitted) or hard-pool-cancelled (even if committed, once
+ * active_engines == 0), OR when a QUARANTINE slot's blocks are proven safe to free
+ * (can_free_quar != 0: no hung/in-flight XM6 DMA and all SMP helpers drained).
  * Active-engine fence guarantees reap() and z8_nfsp_class24_busy() wait until
  * every detached block handle has finished p->ops.release(). */
-void z8_nfsp_reclaim_cancelled(struct z8_native_filmsim_photo *p)
+__attribute__((minsize))
+void z8_nfsp_reclaim_cancelled(struct z8_native_filmsim_photo *p, int can_free_quar)
 {
     if (!p) {
         return;
     }
     struct z8_nfsp_allocation detached[Z8_NFSP_MAX_BLOCKS];
     uint32_t detached_count = 0u;
-    int reclaimed = 0;
+    int reclaimed_ready = 0;
 
     lock_shot(p);
-    if (phase_load(p) == Z8_NFSP_READY &&
-        __atomic_load_n(&p->cancel, __ATOMIC_ACQUIRE) &&
-        !p->committed && !p->active_engines &&
-        p->poisoned < Z8_NFSP_QUARANTINE_THRESHOLD) {
+    uint32_t s = phase_load(p);
+    int do_ready = (s == Z8_NFSP_READY &&
+                    nfsp_cancel_blocks_engine(p) &&
+                    !p->active_engines);
+    int do_quar = (!do_ready && can_free_quar &&
+                   s == Z8_NFSP_QUARANTINE &&
+                   p->block_count != 0u &&
+                   !p->active_engines && !p->cleanup_active &&
+                   !(__atomic_load_n(&p->source_gate, __ATOMIC_ACQUIRE) & SOURCE_READERS));
+    if (do_ready || do_quar) {
         detached_count = p->block_count;
         if (detached_count > Z8_NFSP_MAX_BLOCKS) {
             detached_count = Z8_NFSP_MAX_BLOCKS;
@@ -1675,11 +1723,13 @@ void z8_nfsp_reclaim_cancelled(struct z8_native_filmsim_photo *p)
         }
         p->block_count = 0u;
         p->workspace = 0;
-        __atomic_store_n(&p->phase, Z8_NFSP_BYPASS, __ATOMIC_RELEASE);
+        if (do_ready) {
+            __atomic_store_n(&p->phase, Z8_NFSP_BYPASS, __ATOMIC_RELEASE);
+            reclaimed_ready = 1;
+        }
         if (detached_count) {
             ++p->active_engines;
         }
-        reclaimed = 1;
     }
     unlock_shot(p);
 
@@ -1695,14 +1745,16 @@ void z8_nfsp_reclaim_cancelled(struct z8_native_filmsim_photo *p)
         }
         unlock_shot(p);
     }
-    if (reclaimed) {
+    if (reclaimed_ready) {
         reap(p);
     }
 }
 
-/* Returns 1 while photo.blocks (~110 MiB Class 0x24) may still be held, allocated,
- * or mid-release; returns 0 once guaranteed drained (including BYPASS after
- * free_blocks() and PENDING/COLLECT/PREPARE after z8_nfsp_cancel()). */
+/* Tri-state Class 0x24 residency check:
+ *   0 = drained (0 B Class 0x24 held, !active_engines, not COPY/PROCESS/READY/RETIRING)
+ *   1 = actively draining / in use
+ *   2 = quarantined with Class 0x24 blocks still pinned (unsafe to free while DMA/SMP active) */
+__attribute__((minsize))
 int z8_nfsp_class24_busy(struct z8_native_filmsim_photo *p)
 {
     if (!p) {
@@ -1712,7 +1764,7 @@ int z8_nfsp_class24_busy(struct z8_native_filmsim_photo *p)
     uint32_t s = __atomic_load_n(&p->phase, __ATOMIC_SEQ_CST);
     int busy;
     if (s == Z8_NFSP_QUARANTINE) {
-        busy = 0;
+        busy = p->active_engines != 0u ? 1 : (p->block_count != 0u ? 2 : 0);
     } else if (s == Z8_NFSP_COPY || s == Z8_NFSP_PROCESS ||
                s == Z8_NFSP_READY || s == Z8_NFSP_RETIRING) {
         busy = 1;
@@ -1733,7 +1785,7 @@ static void cancel_generation(struct z8_native_filmsim_photo *p, uint64_t g, uin
     if (gen_load(p) == g && s != Z8_NFSP_IDLE && s != Z8_NFSP_RETIRING) {
         __atomic_add_fetch(&p->cancel_epoch, 1u, __ATOMIC_ACQ_REL);
         set_reason(p, why);
-        __atomic_store_n(&p->cancel, 1u, __ATOMIC_RELEASE);
+        nfsp_set_soft_cancel(p);
     }
     unlock_shot(p);
 }
@@ -1799,7 +1851,7 @@ int z8_nfsp_engine_begin_ex(struct z8_native_filmsim_photo *p, uint64_t outer,
     }
     lock_shot(p);
     if (phase_load(p) != Z8_NFSP_READY || p->retire ||
-        (__atomic_load_n(&p->cancel, __ATOMIC_ACQUIRE) && !p->committed) ||
+        nfsp_cancel_blocks_engine(p) ||
         p->outer != outer) {
         unlock_shot(p);
         return 0;
@@ -1831,7 +1883,7 @@ int z8_nfsp_engine_begin_ex(struct z8_native_filmsim_photo *p, uint64_t outer,
         memcpy(local, original, 0x50u);
         put64_le((uint8_t *)local + 8u, (uintptr_t)desc);
         lock_shot(p);
-        if (p->retire || (__atomic_load_n(&p->cancel, __ATOMIC_ACQUIRE) && !p->committed)) {
+        if (p->retire || nfsp_cancel_blocks_engine(p)) {
             unlock_shot(p);
             goto unchanged;
         }

@@ -287,8 +287,9 @@ const Layer0Metrics *v71r7_layer0_metrics_ptr(void) {
     return &g_b1.mock_l0_metrics;
 }
 
-void v71r7_layer0_pool_suspend(void) {
+int v71r7_layer0_pool_suspend(void) {
     ++g_b1.pool_suspend_calls;
+    return 0;
 }
 
 void v71r7_layer0_pool_resume(void) {

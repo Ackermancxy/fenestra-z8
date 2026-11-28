@@ -253,4 +253,17 @@ void z8_zf_grain_live_apply_tile_y_rows_clean(uint8_t *y, uint32_t y_stride,
                                               const int8_t *tile512x256,
                                               int clean_dcache);
 
+/* V71.7-r8/r10 fast [32,223] usqadd grain + fused 4x dc cvac + optional non-temporal LBUF Y tee.
+ * tee_post_grain == 0: tees pre-grain (clean) Y; tee_post_grain != 0: tees post-grain Y (EVF 1:1). */
+void z8_zf_grain_live_apply_tile_y_rows_clean_tee(uint8_t *y, uint32_t y_stride,
+                                                  uint32_t width,
+                                                  uint32_t first_row, uint32_t end_row,
+                                                  const int8_t *tile512x256,
+                                                  int clean_dcache,
+                                                  uint8_t *tee_y_dst, uint32_t tee_y_stride,
+                                                  int tee_post_grain);
+
+/* V71.7-r8 non-temporal streaming memcpy (stnp on 16B-aligned dst; SCTLR_EL1.A==1 safe). */
+void zf_grain_copy_u8_nontemporal(uint8_t *dst, const uint8_t *src, uint32_t n);
+
 #endif /* Z8_ZF_GRAIN_H */

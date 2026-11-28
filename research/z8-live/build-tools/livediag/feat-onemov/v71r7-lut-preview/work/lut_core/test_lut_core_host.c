@@ -27,12 +27,14 @@
 #include <assert.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <math.h>
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "v71r7_lut_abi.h"
@@ -240,6 +242,38 @@ static void fill_scene_nv12(uint8_t *y, uint8_t *uv, uint32_t w, uint32_t h,
             }
             uv[(size_t)r * uv_stride + x]      = cb;
             uv[(size_t)r * uv_stride + x + 1u] = cr;
+        }
+    }
+}
+
+/* Exact tetrahedral .cube NV12 reference (zero quantization, for MAE/PSNR audits) */
+static void grade_nv12_exact_cube_ref(const JpegCube *cube, const Layer0Frame *f)
+{
+    size_t sy_s  = f->src_y_stride  ? f->src_y_stride  : f->width;
+    size_t suv_s = f->src_uv_stride ? f->src_uv_stride : f->width;
+    size_t dy_s  = f->dst_y_stride  ? f->dst_y_stride  : f->width;
+    size_t duv_s = f->dst_uv_stride ? f->dst_uv_stride : f->width;
+    for (uint32_t row = 0u; row < (f->height & ~1u); row += 2u) {
+        const uint8_t *sy0 = f->src_y  + (size_t)row * sy_s;
+        const uint8_t *sy1 = sy0 + sy_s;
+        const uint8_t *suv = f->src_uv + (size_t)(row >> 1) * suv_s;
+        uint8_t       *dy0 = f->dst_y  + (size_t)row * dy_s;
+        uint8_t       *dy1 = dy0 + dy_s;
+        uint8_t       *duv = f->dst_uv + (size_t)(row >> 1) * duv_s;
+        for (uint32_t x = 0u; x < (f->width & ~1u); x += 2u) {
+            JpegCubeChroma off = jpeg_cube_chroma(suv[x], suv[x + 1u]);
+            uint32_t a = jpeg_cube_sample(cube, sy0[x], off);
+            uint32_t b = jpeg_cube_sample(cube, sy0[x + 1u], off);
+            uint32_t c = jpeg_cube_sample(cube, sy1[x], off);
+            uint32_t e = jpeg_cube_sample(cube, sy1[x + 1u], off);
+            dy0[x] = (uint8_t)a; dy0[x + 1u] = (uint8_t)b;
+            dy1[x] = (uint8_t)c; dy1[x + 1u] = (uint8_t)e;
+            unsigned sum_cb = (unsigned)(uint8_t)(a >> 8) + (uint8_t)(b >> 8) +
+                              (unsigned)(uint8_t)(c >> 8) + (uint8_t)(e >> 8);
+            unsigned sum_cr = (unsigned)(uint8_t)(a >> 16) + (uint8_t)(b >> 16) +
+                              (unsigned)(uint8_t)(c >> 16) + (uint8_t)(e >> 16);
+            duv[x]      = (uint8_t)((sum_cb + 2u) >> 2);
+            duv[x + 1u] = (uint8_t)((sum_cr + 2u) >> 2);
         }
     }
 }
@@ -521,7 +555,7 @@ static void test_b_neon_vs_scalar_and_cache(void)
                 free(sy); free(sc); free(dy_s); free(dc_s);
                 free(dy_n); free(dc_n); free(dy_w); free(dc_w);
 
-                /* --- NV12 test (padded stride + tag collisions) --- */
+                /* --- NV12 4 MiB direct-lookup test (padded stride + NULL cube compat) --- */
                 size_t y_sz  = (size_t)stride * height;
                 size_t uv_sz = (size_t)stride * (height / 2u);
                 uint8_t *ny  = (uint8_t *)malloc(y_sz);
@@ -535,16 +569,16 @@ static void test_b_neon_vs_scalar_and_cache(void)
                 assert(ny && nuv && ny_s && nuv_s && ny_n && nuv_n && ny_w && nuv_w);
 
                 fill_scene_nv12(ny, nuv, w, height, stride, stride, collide);
-                memset(cache_scalar, 0, CUBE_FRAME_CACHE_BYTES);
-                memset(cache_neon,   0, CUBE_FRAME_CACHE_BYTES);
+                layer0_fill_direct_4mib(cube, cache_scalar, 0u, 64u);
 
                 Layer0Frame fs = { ny, nuv, ny_s, nuv_s, w, height, stride, stride, stride, stride };
                 Layer0Frame fn = { ny, nuv, ny_n, nuv_n, w, height, stride, stride, stride, stride };
                 Layer0Frame fw = { ny, nuv, ny_w, nuv_w, w, height, stride, stride, stride, stride };
 
                 layer0_grade_nv12_planes(cube, cache_scalar, &fs, 0u, height);
-                layer0_grade_nv12_planes_neon(cube, cache_neon, &fn, 0u, height);
-                layer0_grade_nv12_planes_neon(cube, cache_warm, &fw, 0u, height);
+                layer0_grade_nv12_planes_neon(cube, cache_scalar, &fn, 0u, height);
+                /* Pre-filled direct table must also work with cube == NULL */
+                layer0_grade_nv12_planes_neon(NULL, cache_scalar, &fw, 0u, height);
 
                 assert(memcmp(ny_s, ny_n, y_sz) == 0);
                 assert(memcmp(nuv_s, nuv_n, uv_sz) == 0);
@@ -989,9 +1023,9 @@ static void test_e_neon_sentinel_fallback(void)
 
     V71r7LutRuntimeStats st0, st1, st2;
     v71r7_lut_runtime_get_stats(&st0);
-    uint32_t gn = 0u, gs = 0u;
-    assert(v71r7_lut_apply_still_nv16(nv16_y_n, nv16_uv_n, w, h, w, w, cache_n, &gn) == 1);
-    assert(v71r7_lut_apply_nv12(nv12_y_n, nv12_uv_n, w, h, w, w, cache_n, &gn, 0) == 1);
+    uint32_t gn_nv16 = 0u, gn_nv12 = 0u, gs_nv16 = 0u, gs_nv12 = 0u;
+    assert(v71r7_lut_apply_still_nv16(nv16_y_n, nv16_uv_n, w, h, w, w, cache_n, &gn_nv16) == 1);
+    assert(v71r7_lut_apply_nv12(nv12_y_n, nv12_uv_n, w, h, w, w, cache_n, &gn_nv12, 0) == 1);
     v71r7_lut_runtime_get_stats(&st1);
     assert(st1.nv16_neon_calls == st0.nv16_neon_calls + 1u);
     assert(st1.nv12_neon_calls == st0.nv12_neon_calls + 1u);
@@ -1013,8 +1047,8 @@ static void test_e_neon_sentinel_fallback(void)
     assert(saw_fail == 1);
 
     /* 3. Subsequent NV16 & NV12 calls AUTOMATICALLY run scalar path with 0-diff! */
-    assert(v71r7_lut_apply_still_nv16(nv16_y_s, nv16_uv_s, w, h, w, w, cache_s, &gs) == 1);
-    assert(v71r7_lut_apply_nv12(nv12_y_s, nv12_uv_s, w, h, w, w, cache_s, &gs, 0) == 1);
+    assert(v71r7_lut_apply_still_nv16(nv16_y_s, nv16_uv_s, w, h, w, w, cache_s, &gs_nv16) == 1);
+    assert(v71r7_lut_apply_nv12(nv12_y_s, nv12_uv_s, w, h, w, w, cache_s, &gs_nv12, 0) == 1);
     v71r7_lut_runtime_get_stats(&st2);
     assert(st2.nv16_neon_calls == st1.nv16_neon_calls);
     assert(st2.nv12_neon_calls == st1.nv12_neon_calls);
@@ -1632,7 +1666,14 @@ static void test_g_r4_smp_fixes_cache_race_dormant(void)
     /* Enable all stages -> lazy SMP start on first use_smp=1 NV12 apply! */
     anc->lut_stage_mask = V71R7_LUT_STAGE_ALL;
     assert(v71r7_lut_apply_nv12(y, uv, 64u, 64u, 64u, 64u, cache, &cgen, 1) == 1);
+    /* g5b. V71.7-r10 SMP core pinning: helpers[0] -> Z8 Core 2 (CPU1, Rear+Still),
+     *      helpers[1] -> Z8 Core 1 (CPU0, offline-only Still JPEG helper). */
     assert(v71r7_smp_online_helpers() == V71R7_SMP_HELPER_COUNT);
+    {
+        V71r7SmpPool *p_chk = v71r7_lut_core_smp_pool_peek();
+        assert(p_chk != NULL);
+        assert(p_chk->helpers[0].core == 2u && p_chk->helpers[1].core == 1u);
+    }
     uint32_t sents[3] = {0u, 0u, 0u};
     for (int t = 0; t < 50; ++t) {
         v71r7_smp_get_helper_sentinels(sents);
@@ -1758,7 +1799,7 @@ static void test_h_r7_baked_lut_and_neon_copy(void)
 
             /* Accuracy check vs exact 3D tetrahedral reference on realistic 3D cross LUT */
             if (lut_i == 2u && w == 320u) {
-                layer0_grade_nv12_planes(cube, cache_ref, &fr, 0u, height);
+                grade_nv12_exact_cube_ref(cube, &fr);
                 uint64_t mse_y = 0u, mse_uv = 0u;
                 for (uint32_t r = 0; r < height; ++r) {
                     for (uint32_t x = 0; x < w; ++x) {
@@ -1826,6 +1867,735 @@ static void test_h_r7_baked_lut_and_neon_copy(void)
     printf("  PASS (h)\n");
 }
 
+/* ============================================================================
+ * Test (i): V71.7-r8 Zero-Stall GPR-SWAR NV12 0-diff (cold/warm/mixed/in-place/
+ *           edge widths/arbitrary strides) + Partial Row-Range v71r7_lut_apply_nv12_rows
+ *           (split halves single-core & SMP 0-diff, stats==1) + Host Speed Sanity
+ * ============================================================================ */
+static double r8_now_ms(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec * 1e3 + (double)ts.tv_nsec * 1e-6;
+}
+
+static void test_i_r11_direct_4mib_lut(void)
+{
+    printf("[Test (i)] V71.7-r11 4 MiB Direct-Lookup 64x64x256 LUT (0-diff, Bayer SWAR sat, chunked/SMP build, MAE/PSNR)...\n");
+    v71r7_lut_runtime_shutdown_for_test();
+    memset(v71r7_host_dram_region, 0, sizeof(v71r7_host_dram_region));
+    v71r7_flight_init();
+    v71r7_neon_sentinel_reset_for_test();
+    assert(v71r7_neon_sentinel_probe_once() == 1);
+
+    uint32_t c3d_len = 0u, id_len = 0u;
+    uint8_t *c3d_buf = gen_cube_3d_cross(33u, &c3d_len);
+    uint8_t *id_buf  = gen_cube_identity(9u, &id_len);
+    JpegCube *cube = (JpegCube *)calloc(1u, sizeof(JpegCube));
+    assert(cube != NULL);
+    jpeg_cube_init(cube);
+    {
+        uint32_t pos = (c3d_len >= 3u && c3d_buf[0] == 0xEFu) ? 3u : 0u;
+        char line[CUBE_LINE];
+        uint32_t ll = 0u;
+        while (pos < c3d_len) {
+            char ch = (char)c3d_buf[pos++];
+            if (ch == '\n') { line[ll] = '\0'; assert(jpeg_cube_line(cube, line) == 1); ll = 0u; }
+            else line[ll++] = ch;
+        }
+        if (ll) { line[ll] = '\0'; assert(jpeg_cube_line(cube, line) == 1); }
+        assert(jpeg_cube_finish(cube) == 1);
+    }
+
+    uint32_t *table_ref  = (uint32_t *)calloc(CUBE_FRAME_CACHE_WORDS, sizeof(uint32_t));
+    uint32_t *table_work = (uint32_t *)calloc(CUBE_FRAME_CACHE_WORDS, sizeof(uint32_t));
+    uint32_t *baked_ref  = (uint32_t *)calloc(LAYER0_BAKED_WORDS, sizeof(uint32_t));
+    assert(table_ref && table_work && baked_ref);
+
+    layer0_fill_direct_4mib(cube, table_ref, 0u, 64u);
+    layer0_bake_ycbcr_64x64x33(cube, baked_ref, 0u, LAYER0_BAKED_CHROMA);
+
+    /* i1. Exhaustive NEON == Scalar == Baked 0-diff across widths (2,6,8,10,14,18,66,1024,1280),
+     *     all Bayer phases (rows 0,2,4,6 & non-zero first_row), aligned/unaligned strides, in-place. */
+    static const struct { uint32_t w, h, ys, uvs, pad; } k_cases[] = {
+        {    2u,  8u,    2u,    2u, 0u },
+        {    2u,  8u,    8u,    8u, 0u },
+        {    6u,  8u,    8u,    8u, 0u },
+        {    6u,  8u,   10u,   10u, 0u },
+        {    8u,  8u,    8u,    8u, 0u },
+        {    8u,  8u,   12u,   16u, 0u },
+        {   10u,  8u,   12u,   12u, 0u },
+        {   10u,  8u,   16u,   16u, 0u }, /* 8B-aligned -> NEON 8x2 + tail=2 */
+        {   10u,  8u,   14u,   14u, 1u }, /* unaligned +1B ptr & non-8B stride */
+        {   14u, 10u,   16u,   16u, 0u }, /* 8B-aligned -> NEON 8x2 + tail=6 */
+        {   14u, 10u,   16u,   20u, 0u },
+        {   14u, 10u,   30u,   30u, 0u },
+        {   18u,  8u,   24u,   24u, 0u }, /* 8B-aligned -> 2x NEON 8x2 + tail=2 */
+        {   66u, 16u,   72u,   72u, 0u }, /* 8B-aligned -> 8x NEON 8x2 + tail=2 */
+        { 1024u, 16u, 1024u, 1024u, 0u },
+        { 1280u, 16u, 1280u, 1280u, 0u },
+        { 1280u, 16u, 1344u, 1312u, 0u },
+    };
+
+    for (unsigned ci = 0u; ci < sizeof(k_cases) / sizeof(k_cases[0]); ++ci) {
+        uint32_t w = k_cases[ci].w, h = k_cases[ci].h;
+        uint32_t ys = k_cases[ci].ys, uvs = k_cases[ci].uvs, pad = k_cases[ci].pad;
+        size_t y_sz  = (size_t)ys * h + pad + 16u;
+        size_t uv_sz = (size_t)uvs * (h / 2u) + pad + 16u;
+        uint8_t *sy    = (uint8_t *)calloc(1u, y_sz);
+        uint8_t *suv   = (uint8_t *)calloc(1u, uv_sz);
+        uint8_t *dy_s  = (uint8_t *)calloc(1u, y_sz);
+        uint8_t *duv_s = (uint8_t *)calloc(1u, uv_sz);
+        uint8_t *dy_n  = (uint8_t *)calloc(1u, y_sz);
+        uint8_t *duv_n = (uint8_t *)calloc(1u, uv_sz);
+        uint8_t *dy_b  = (uint8_t *)calloc(1u, y_sz);
+        uint8_t *duv_b = (uint8_t *)calloc(1u, uv_sz);
+        assert(sy && suv && dy_s && duv_s && dy_n && duv_n && dy_b && duv_b);
+
+        fill_scene_nv12(sy + pad, suv + pad, w, h, ys, uvs, 0);
+        Layer0Frame fs = { sy + pad, suv + pad, dy_s + pad, duv_s + pad, w, h, ys, uvs, ys, uvs };
+        Layer0Frame fn = { sy + pad, suv + pad, dy_n + pad, duv_n + pad, w, h, ys, uvs, ys, uvs };
+        Layer0Frame fb = { sy + pad, suv + pad, dy_b + pad, duv_b + pad, w, h, ys, uvs, ys, uvs };
+
+        /* Full-frame out-of-place: NEON == Scalar == Baked 0-diff! */
+        layer0_grade_nv12_planes(cube, table_ref, &fs, 0u, h);
+        layer0_grade_nv12_planes_neon(cube, table_ref, &fn, 0u, h);
+        layer0_grade_nv12_baked(baked_ref, &fb, 0u, h);
+        assert(memcmp(dy_s, dy_n, y_sz) == 0);
+        assert(memcmp(duv_s, duv_n, uv_sz) == 0);
+        assert(memcmp(dy_s, dy_b, y_sz) == 0);
+        assert(memcmp(duv_s, duv_b, uv_sz) == 0);
+
+        /* Partial row slices starting at odd-phase row 2 & row 6 -> exact Bayer continuity! */
+        memset(dy_n, 0, y_sz);
+        memset(duv_n, 0, uv_sz);
+        layer0_grade_nv12_planes_neon(NULL, table_ref, &fn, 0u, 2u);
+        layer0_grade_nv12_planes_neon(NULL, table_ref, &fn, 2u, 6u);
+        layer0_grade_nv12_planes_neon(NULL, table_ref, &fn, 6u, h);
+        assert(memcmp(dy_s, dy_n, y_sz) == 0);
+        assert(memcmp(duv_s, duv_n, uv_sz) == 0);
+
+        /* In-place (src == dst): 100% 0-diff! */
+        memcpy(dy_n + pad, sy + pad, (size_t)ys * h);
+        memcpy(duv_n + pad, suv + pad, (size_t)uvs * (h / 2u));
+        Layer0Frame f_ip = { dy_n + pad, duv_n + pad, dy_n + pad, duv_n + pad, w, h, ys, uvs, ys, uvs };
+        layer0_grade_nv12_planes_neon(NULL, table_ref, &f_ip, 0u, h);
+        assert(memcmp(dy_s + pad, dy_n + pad, (size_t)ys * h) == 0);
+        assert(memcmp(duv_s + pad, duv_n + pad, (size_t)uvs * (h / 2u)) == 0);
+
+        free(sy); free(suv); free(dy_s); free(duv_s);
+        free(dy_n); free(duv_n); free(dy_b); free(duv_b);
+    }
+
+    /* i1b. Exhaustive SWAR chroma saturation test: sweep ALL 256 Cb/Cr values (specifically
+     *      0,1,2,3, 125..129, 250..255) across ALL 4 Bayer phases (d=0,1,2,3) & 8-aligned + tail! */
+    {
+        const uint32_t sw = 512u, sh = 8u; /* 256 chroma pairs/row x 4 UV rows covers every (v, d) */
+        uint8_t *sy    = (uint8_t *)malloc((size_t)sw * sh);
+        uint8_t *suv   = (uint8_t *)malloc((size_t)sw * (sh / 2u));
+        uint8_t *dy_s  = (uint8_t *)calloc(1u, (size_t)sw * sh);
+        uint8_t *duv_s = (uint8_t *)calloc(1u, (size_t)sw * (sh / 2u));
+        uint8_t *dy_n  = (uint8_t *)calloc(1u, (size_t)sw * sh);
+        uint8_t *duv_n = (uint8_t *)calloc(1u, (size_t)sw * (sh / 2u));
+        assert(sy && suv && dy_s && duv_s && dy_n && duv_n);
+
+        for (uint32_t r = 0u; r < sh; ++r) {
+            for (uint32_t x = 0u; x < sw; ++x) {
+                sy[(size_t)r * sw + x] = (uint8_t)((x + r * 37u) & 255u);
+            }
+        }
+        static const uint8_t k_extremes[16] = {
+            0u, 1u, 2u, 3u, 125u, 126u, 127u, 128u,
+            129u, 249u, 250u, 251u, 252u, 253u, 254u, 255u
+        };
+        for (uint32_t r = 0u; r < sh / 2u; ++r) {
+            for (uint32_t x = 0u; x < sw; x += 2u) {
+                uint32_t idx = x >> 1;
+                if (r < 2u) {
+                    /* Full 0..255 sweep on both Cb and Cr across both even & odd x%4 phases! */
+                    uint8_t v = (uint8_t)((idx + (r & 1u)) & 255u);
+                    suv[(size_t)r * sw + x]      = v;
+                    suv[(size_t)r * sw + x + 1u] = (uint8_t)(255u - v);
+                } else {
+                    /* All 16x16 extreme boundary pairs (incl. 252..255 + d=0..3 overflow) */
+                    suv[(size_t)r * sw + x]      = k_extremes[idx & 15u];
+                    suv[(size_t)r * sw + x + 1u] = k_extremes[(idx >> 4) & 15u];
+                }
+            }
+        }
+        Layer0Frame fs = { sy, suv, dy_s, duv_s, sw, sh, sw, sw, sw, sw };
+        Layer0Frame fn = { sy, suv, dy_n, duv_n, sw, sh, sw, sw, sw, sw };
+        layer0_grade_nv12_planes(NULL, table_ref, &fs, 0u, sh);
+        layer0_grade_nv12_planes_neon(NULL, table_ref, &fn, 0u, sh);
+        assert(memcmp(dy_s, dy_n, (size_t)sw * sh) == 0);
+        assert(memcmp(duv_s, duv_n, (size_t)sw * (sh / 2u)) == 0);
+        free(sy); free(suv); free(dy_s); free(duv_s); free(dy_n); free(duv_n);
+    }
+
+    /* i2. v71r7_lut_build_direct_4mib_rows: inactive reject, gen mismatch reject,
+     *     chunked single-core build, chunked SMP build, full 2-core Rear SMP build (0 CPU0!) */
+    FxZ8LutIoGate *gate = v71r7_io_gate();
+    __atomic_store_n(&gate->state, 0u, __ATOMIC_RELEASE);
+    fx_z8_lut_io_reopen(gate, 0);
+
+    /* Inactive LUT -> returns 0 */
+    assert(v71r7_lut_build_direct_4mib_rows(table_work, 0u, 0u, 64u, 0) == 0);
+
+    assert(v71r7_lut_prepare_from_buffer(c3d_buf, c3d_len, "R11_DIRECT.CUBE", 80u, NULL) == 1);
+
+    /* Generation mismatch -> returns 0 and leaves table untouched! */
+    memset(table_work, 0x5A, CUBE_FRAME_CACHE_BYTES);
+    assert(v71r7_lut_build_direct_4mib_rows(table_work, 79u, 0u, 64u, 1) == 0);
+    assert(table_work[0] == UINT32_C(0x5A5A5A5A));
+
+    /* Empty / out-of-range clamp returns 1 cleanly */
+    assert(v71r7_lut_build_direct_4mib_rows(table_work, 80u, 64u, 80u, 1) == 1);
+    assert(v71r7_lut_build_direct_4mib_rows(table_work, 80u, 16u, 16u, 1) == 1);
+
+    /* Chunked 8-Cr-row synchronous build -> 100% 0-diff vs layer0_fill_direct_4mib */
+    memset(table_work, 0xA5, CUBE_FRAME_CACHE_BYTES);
+    for (uint32_t cr = 0u; cr < 64u; cr += 8u) {
+        assert(v71r7_lut_build_direct_4mib_rows(table_work, 80u, cr, cr + 8u, 0) == 1);
+    }
+    assert(memcmp(table_work, table_ref, CUBE_FRAME_CACHE_BYTES) == 0);
+
+    /* Chunked 8-Cr-row SMP build -> 100% 0-diff & uses ONLY clean 2-core Rear (0 CPU0!) */
+    memset(table_work, 0x33, CUBE_FRAME_CACHE_BYTES);
+    V71r7SmpStats bst0, bst1;
+    v71r7_smp_get_stats(&bst0);
+    for (uint32_t cr = 0u; cr < 64u; cr += 8u) {
+        assert(v71r7_lut_build_direct_4mib_rows(table_work, 80u, cr, cr + 8u, 1) == 1);
+    }
+    v71r7_smp_get_stats(&bst1);
+    assert(memcmp(table_work, table_ref, CUBE_FRAME_CACHE_BYTES) == 0);
+    assert(bst1.dispatches_rear == bst0.dispatches_rear + 8u);
+    assert(bst1.helper_stripes[1] == bst0.helper_stripes[1]); /* CPU0 strictly untouched! */
+
+    /* Full 64-slice SMP build (expected_gen=0 wildcard) -> 100% 0-diff */
+    memset(table_work, 0, CUBE_FRAME_CACHE_BYTES);
+    assert(v71r7_lut_build_direct_4mib_rows(table_work, 0u, 0u, 99u, 1) == 1);
+    assert(memcmp(table_work, table_ref, CUBE_FRAME_CACHE_BYTES) == 0);
+
+    /* i3. Accuracy vs exact .cube tetrahedral reference (MAE < 1.0 LSB, PSNR > 44 dB)
+     *     + exact Identity neutral gray (Cb=128, Cr=128) & Y=0/255 endpoints! */
+    {
+        JpegCube *id_cube = (JpegCube *)calloc(1u, sizeof(JpegCube));
+        assert(id_cube != NULL);
+        jpeg_cube_init(id_cube);
+        char line[CUBE_LINE];
+        uint32_t ll = 0u;
+        for (uint32_t pos = 0u; pos < id_len; ++pos) {
+            char ch = (char)id_buf[pos];
+            if (ch == '\n') { line[ll] = '\0'; assert(jpeg_cube_line(id_cube, line) == 1); ll = 0u; }
+            else line[ll++] = ch;
+        }
+        if (ll) { line[ll] = '\0'; assert(jpeg_cube_line(id_cube, line) == 1); }
+        assert(jpeg_cube_finish(id_cube) == 1);
+        layer0_fill_direct_4mib(id_cube, table_work, 0u, 64u);
+        uint8_t gy[16 * 4], guv[16 * 2], gdy[16 * 4], gduv[16 * 2];
+        for (unsigned i = 0u; i < 64u; ++i) gy[i] = (i & 1u) ? 255u : 0u;
+        memset(guv, 128, sizeof(guv));
+        Layer0Frame fg = { gy, guv, gdy, gduv, 16u, 4u, 16u, 16u, 16u, 16u };
+        layer0_grade_nv12_planes_neon(NULL, table_work, &fg, 0u, 4u);
+        for (unsigned i = 0u; i < 64u; ++i) assert(gdy[i] == gy[i]);
+        for (unsigned i = 0u; i < 32u; ++i) assert(gduv[i] == 128u);
+        free(id_cube);
+    }
+    {
+        /* Realistic smooth+detail 1024x682 photographic scene on 33^3 cross-channel 3D LUT */
+        const uint32_t W = 1024u, H = 682u;
+        size_t y_bytes = (size_t)W * H, uv_bytes = (size_t)W * (H / 2u);
+        uint8_t *sy = (uint8_t *)malloc(y_bytes), *suv = (uint8_t *)malloc(uv_bytes);
+        uint8_t *dy_d = (uint8_t *)malloc(y_bytes), *duv_d = (uint8_t *)malloc(uv_bytes);
+        uint8_t *dy_e = (uint8_t *)malloc(y_bytes), *duv_e = (uint8_t *)malloc(uv_bytes);
+        assert(sy && suv && dy_d && duv_d && dy_e && duv_e);
+        for (uint32_t r = 0u; r < H; ++r) {
+            for (uint32_t x = 0u; x < W; ++x) {
+                uint32_t v = (x * 255u / (W - 1u) + r * 255u / (H - 1u)) >> 1;
+                sy[(size_t)r * W + x] = (uint8_t)((v + ((x ^ r) & 7u)) & 255u);
+            }
+        }
+        for (uint32_t r = 0u; r < H / 2u; ++r) {
+            for (uint32_t x = 0u; x < W; x += 2u) {
+                suv[(size_t)r * W + x]      = (uint8_t)(24u + (x * 208u) / W);
+                suv[(size_t)r * W + x + 1u] = (uint8_t)(24u + (r * 208u) / (H / 2u));
+            }
+        }
+        Layer0Frame fd = { sy, suv, dy_d, duv_d, W, H, W, W, W, W };
+        Layer0Frame fe = { sy, suv, dy_e, duv_e, W, H, W, W, W, W };
+        layer0_grade_nv12_planes_neon(NULL, table_ref, &fd, 0u, H);
+        grade_nv12_exact_cube_ref(cube, &fe);
+
+        uint64_t abs_y = 0u, abs_uv = 0u, sq_y = 0u, sq_uv = 0u;
+        for (size_t i = 0u; i < y_bytes; ++i) {
+            int d = (int)dy_d[i] - (int)dy_e[i];
+            abs_y += (uint64_t)(d < 0 ? -d : d);
+            sq_y  += (uint64_t)(d * d);
+        }
+        for (size_t i = 0u; i < uv_bytes; ++i) {
+            int d = (int)duv_d[i] - (int)duv_e[i];
+            abs_uv += (uint64_t)(d < 0 ? -d : d);
+            sq_uv  += (uint64_t)(d * d);
+        }
+        double mae_y   = (double)abs_y  / (double)y_bytes;
+        double mae_uv  = (double)abs_uv / (double)uv_bytes;
+        double mse_y   = (double)sq_y   / (double)y_bytes;
+        double mse_uv  = (double)sq_uv  / (double)uv_bytes;
+        double psnr_y  = (mse_y  > 0.0) ? (10.0 * log10(255.0 * 255.0 / mse_y))  : 99.9;
+        double psnr_uv = (mse_uv > 0.0) ? (10.0 * log10(255.0 * 255.0 / mse_uv)) : 99.9;
+        printf("  Direct 4MiB vs exact 33^3 .cube (1024x682): MAE_Y=%.3f LSB (PSNR=%.2f dB), MAE_UV=%.3f LSB (PSNR=%.2f dB)\n",
+               mae_y, psnr_y, mae_uv, psnr_uv);
+        assert(mae_y < 1.0 && mae_uv < 1.0);
+        assert(psnr_y > 44.0 && psnr_uv > 44.0);
+        free(sy); free(suv); free(dy_d); free(duv_d); free(dy_e); free(duv_e);
+    }
+
+    /* i4. v71r7_lut_apply_nv12_rows: split two halves (0..h/2, h/2..h) vs full-frame 0-diff
+     *     (single-core AND SMP), stats.nv12_neon_calls increments by 1, clamp/empty safety. */
+    static const struct { uint32_t w, h, split; } k_splits[] = {
+        {  256u, 192u,  96u },
+        { 1024u, 682u, 340u }, /* Real LCD geometry split (non-32-aligned half!) */
+        { 1280u, 852u, 426u }, /* Real EVF geometry split (426 & 2 == 2 Bayer phase!) */
+    };
+
+    for (unsigned si = 0u; si < sizeof(k_splits) / sizeof(k_splits[0]); ++si) {
+        uint32_t w = k_splits[si].w, h = k_splits[si].h, mid = k_splits[si].split;
+        size_t y_bytes = (size_t)w * h, uv_bytes = (size_t)w * (h / 2u);
+        uint8_t *y_ref  = (uint8_t *)malloc(y_bytes), *uv_ref  = (uint8_t *)malloc(uv_bytes);
+        uint8_t *y_seq  = (uint8_t *)malloc(y_bytes), *uv_seq  = (uint8_t *)malloc(uv_bytes);
+        uint8_t *y_smp  = (uint8_t *)malloc(y_bytes), *uv_smp  = (uint8_t *)malloc(uv_bytes);
+        assert(y_ref && uv_ref && y_seq && uv_seq && y_smp && uv_smp);
+
+        fill_scene_nv12(y_ref, uv_ref, w, h, w, w, 0);
+        memcpy(y_seq, y_ref, y_bytes); memcpy(uv_seq, uv_ref, uv_bytes);
+        memcpy(y_smp, y_ref, y_bytes); memcpy(uv_smp, uv_ref, uv_bytes);
+
+        /* Pre-built table with g_ref == 80 skips ensure_cache_gen; g_seq = 0 auto-fills! */
+        uint32_t g_ref = 80u, g_seq = 0u, g_smp = 80u;
+        assert(v71r7_lut_apply_nv12(y_ref, uv_ref, w, h, w, w, table_ref, &g_ref, 0) == 1);
+        assert(g_ref == 80u);
+
+        V71r7LutRuntimeStats st_before, st_after;
+        v71r7_lut_runtime_get_stats(&st_before);
+
+        /* Single-core split [0, mid) + [mid, h) -> counts as 1 frame! */
+        memset(table_work, 0, CUBE_FRAME_CACHE_BYTES);
+        assert(v71r7_lut_apply_nv12_rows(y_seq, uv_seq, w, h, w, w, table_work, &g_seq, 0u, mid, 0) == 1);
+        assert(g_seq == 80u);
+        assert(v71r7_lut_apply_nv12_rows(y_seq, uv_seq, w, h, w, w, table_work, &g_seq, mid, h, 0) == 1);
+        v71r7_lut_runtime_get_stats(&st_after);
+        assert(st_after.nv12_neon_calls == st_before.nv12_neon_calls + 1u);
+        assert(st_after.cache_clears == st_before.cache_clears + 1u); /* Auto-filled once! */
+        assert(memcmp(y_ref, y_seq, y_bytes) == 0);
+        assert(memcmp(uv_ref, uv_seq, uv_bytes) == 0);
+
+        /* SMP split [0, mid) + [mid, h) with pre-built table -> 0 rebuilds, counts as 1 frame! */
+        v71r7_lut_runtime_get_stats(&st_before);
+        assert(v71r7_lut_apply_nv12_rows(y_smp, uv_smp, w, h, w, w, table_work, &g_smp, 0u, mid, 1) == 1);
+        assert(g_smp == 80u);
+        assert(v71r7_lut_apply_nv12_rows(y_smp, uv_smp, w, h, w, w, table_work, &g_smp, mid, h, 1) == 1);
+        v71r7_lut_runtime_get_stats(&st_after);
+        assert(st_after.nv12_neon_calls == st_before.nv12_neon_calls + 1u);
+        assert(st_after.cache_clears == st_before.cache_clears); /* Zero rebuild when gen matches! */
+        assert(memcmp(y_ref, y_smp, y_bytes) == 0);
+        assert(memcmp(uv_ref, uv_smp, uv_bytes) == 0);
+
+        /* Empty & out-of-range row clamping returns 1 cleanly without touching buffers or stats */
+        v71r7_lut_runtime_get_stats(&st_before);
+        assert(v71r7_lut_apply_nv12_rows(y_smp, uv_smp, w, h, w, w, table_work, &g_smp, h, h + 16u, 1) == 1);
+        assert(v71r7_lut_apply_nv12_rows(y_smp, uv_smp, w, h, w, w, table_work, &g_smp, mid, mid, 1) == 1);
+        v71r7_lut_runtime_get_stats(&st_after);
+        assert(st_after.nv12_neon_calls == st_before.nv12_neon_calls);
+        assert(memcmp(y_ref, y_smp, y_bytes) == 0);
+        assert(memcmp(uv_ref, uv_smp, uv_bytes) == 0);
+
+        free(y_ref); free(uv_ref); free(y_seq); free(uv_seq); free(y_smp); free(uv_smp);
+    }
+
+    /* i5. Host ASan speed sanity (EVF 1280x852: baked_neon vs direct_4mib_neon vs direct_scalar + build) */
+    {
+        const uint32_t W = 1280u, H = 852u;
+        uint8_t *sy  = (uint8_t *)malloc((size_t)W * H);
+        uint8_t *suv = (uint8_t *)malloc((size_t)W * (H / 2u));
+        uint8_t *dy  = (uint8_t *)malloc((size_t)W * H);
+        uint8_t *duv = (uint8_t *)malloc((size_t)W * (H / 2u));
+        assert(sy && suv && dy && duv);
+        for (uint32_t r = 0u; r < H; ++r) {
+            for (uint32_t x = 0u; x < W; ++x) {
+                sy[(size_t)r * W + x] = (uint8_t)(((x >> 2) + (r >> 2) + ((x ^ r) & 15u)) & 255u);
+            }
+        }
+        for (uint32_t r = 0u; r < H / 2u; ++r) {
+            for (uint32_t x = 0u; x < W; x += 2u) {
+                suv[(size_t)r * W + x]      = (uint8_t)(96u + ((x >> 4) & 63u));
+                suv[(size_t)r * W + x + 1u] = (uint8_t)(100u + ((r >> 3) & 63u));
+            }
+        }
+        Layer0Frame f = { sy, suv, dy, duv, W, H, W, W, W, W };
+
+        double tb0 = r8_now_ms();
+        assert(v71r7_lut_build_direct_4mib_rows(table_work, 80u, 0u, 64u, 1) == 1);
+        double build_smp_ms = r8_now_ms() - tb0;
+
+        const int iters = 10;
+        double t0 = r8_now_ms();
+        for (int i = 0; i < iters; ++i) layer0_grade_nv12_baked_neon(baked_ref, &f, 0u, H);
+        double baked_ms = (r8_now_ms() - t0) / iters;
+
+        t0 = r8_now_ms();
+        for (int i = 0; i < iters; ++i) layer0_grade_nv12_planes_neon(NULL, table_ref, &f, 0u, H);
+        double direct_neon_ms = (r8_now_ms() - t0) / iters;
+
+        t0 = r8_now_ms();
+        for (int i = 0; i < iters; ++i) layer0_grade_nv12_planes(NULL, table_ref, &f, 0u, H);
+        double direct_scalar_ms = (r8_now_ms() - t0) / iters;
+
+        printf("  Host ASan 1280x852 sanity: build_4mib_smp=%.2f ms, baked_neon=%.2f ms, direct_4mib_neon=%.2f ms, direct_scalar=%.2f ms\n",
+               build_smp_ms, baked_ms, direct_neon_ms, direct_scalar_ms);
+        free(sy); free(suv); free(dy); free(duv);
+    }
+
+    free(table_ref); free(table_work); free(baked_ref);
+    free(cube); free(c3d_buf); free(id_buf);
+    v71r7_lut_runtime_shutdown_for_test();
+    printf("  PASS (i)\n");
+}
+
+/* ============================================================================
+ * Test (j): V71.7-r10 Warm stp / stnp layer0_copy_plane_neon + Balanced 2-Core SMP
+ *           v71r7_copy_plane_smp (CPU2+CPU1 only for Rear; CPU0 excluded on Rear,
+ *           active on Still JPEG)
+ * ============================================================================ */
+static void test_j_r10_stp_and_copy_plane_smp(void)
+{
+    printf("[Test (j)] V71.7-r10 warm-stp/stnp layer0_copy_plane_neon & 2-core Rear / 3-core Still SMP...\n");
+    v71r7_lut_runtime_shutdown_for_test();
+    memset(v71r7_host_dram_region, 0, sizeof(v71r7_host_dram_region));
+    v71r7_flight_init();
+    v71r7_neon_sentinel_reset_for_test();
+    assert(v71r7_neon_sentinel_probe_once() == 1);
+
+    FxZ8LutIoGate *gate = v71r7_io_gate();
+    __atomic_store_n(&gate->state, 0u, __ATOMIC_RELEASE);
+    fx_z8_lut_io_reopen(gate, 0);
+
+    /* j1. layer0_copy_plane_neon: ALL 4 flag modes (0=warm stp, 1=ivac+warm stp,
+     *     2=stnp, 3=ivac+stnp) across 16B/64B aligned AND unaligned dst offsets! */
+    static const size_t k_copy_sizes[] = { 1u, 7u, 15u, 16u, 17u, 63u, 64u, 65u, 127u, 128u, 129u, 65543u };
+    static const size_t k_dst_offs[]   = { 0u, 16u, 64u, 1u, 3u, 4u, 8u };
+    for (int mode = 0; mode <= 3; ++mode) {
+        for (unsigned oi = 0u; oi < sizeof(k_dst_offs) / sizeof(k_dst_offs[0]); ++oi) {
+            size_t doff = k_dst_offs[oi];
+            for (unsigned si = 0u; si < sizeof(k_copy_sizes) / sizeof(k_copy_sizes[0]); ++si) {
+                size_t n = k_copy_sizes[si];
+                size_t alloc_sz = n + 256u;
+                uint8_t *src_raw = NULL, *dst_raw = NULL;
+                assert(posix_memalign((void **)&src_raw, 64u, alloc_sz) == 0);
+                assert(posix_memalign((void **)&dst_raw, 64u, alloc_sz) == 0);
+                for (size_t i = 0u; i < alloc_sz; ++i) {
+                    src_raw[i] = (uint8_t)((i * 53u + 19u + (size_t)mode * 7u) & 255u);
+                }
+                memset(dst_raw, 0xCC, alloc_sz);
+                uint8_t *dst = dst_raw + 64u + doff;
+                const uint8_t *src = src_raw + 64u + (oi & 7u);
+                layer0_copy_plane_neon(dst, src, n, mode);
+                assert(memcmp(dst, src, n) == 0);
+                assert(dst[-1] == 0xCCu && dst[n] == 0xCCu);
+                free(src_raw);
+                free(dst_raw);
+            }
+        }
+    }
+
+    /* j2. v71r7_copy_plane_smp: small, unaligned, non-64B width, and 128-row dynamic Rear SMP
+     *     (verifies exact 128/64-row stripe count on LCD/EVF bands + CPU0 helpers[1] NEVER used on Rear!) */
+    static const struct { uint32_t w, h; size_t src_off, dst_off; int use_smp, expect_smp; uint32_t expect_stripes; } k_smp_cases[] = {
+        {   32u,  16u,  0u,  0u, 1, 0, 0u }, /* small < 131072 B */
+        { 1024u,  64u,  0u,  0u, 1, 0, 0u }, /* 65536 B < 131072 B */
+        {  300u, 500u,  0u,  0u, 1, 0, 0u }, /* width not 64B-aligned */
+        { 1280u, 432u,  1u,  0u, 1, 0, 0u }, /* unaligned src -> safe single-core fallback */
+        { 1280u, 432u,  0u, 16u, 1, 0, 0u }, /* non-64B dst -> safe single-core warm-stp fallback */
+        { 1280u, 432u,  0u,  0u, 0, 0, 0u }, /* use_smp=0 -> single-core warm-stp */
+        { 1280u, 128u,  0u,  0u, 1, 1, 2u }, /* 128 rows >= 131072 B -> stripe=64 -> 2 stripes */
+        { 1024u, 250u,  0u,  0u, 1, 1, 2u }, /* Real LCD lower half (250 rows -> stripe=128 -> 2 stripes) */
+        { 1024u, 341u,  0u,  0u, 1, 1, 3u }, /* Real LCD UV plane (341 rows -> stripe=128 -> 3 stripes) */
+        { 1280u, 432u,  0u,  0u, 1, 1, 4u }, /* Real EVF half-plane (432 rows -> stripe=128 -> 4 stripes) */
+        { 1280u, 852u,  0u,  0u, 1, 1, 7u }, /* Real EVF full Y plane (852 rows -> stripe=128 -> 7 stripes) */
+    };
+
+    for (unsigned ci = 0u; ci < sizeof(k_smp_cases) / sizeof(k_smp_cases[0]); ++ci) {
+        uint32_t w = k_smp_cases[ci].w, h = k_smp_cases[ci].h;
+        size_t bytes = (size_t)w * (size_t)h;
+        size_t alloc_sz = bytes + 256u;
+        uint8_t *src_raw = NULL, *dst_raw = NULL;
+        assert(posix_memalign((void **)&src_raw, 64u, alloc_sz) == 0);
+        assert(posix_memalign((void **)&dst_raw, 64u, alloc_sz) == 0);
+        for (size_t i = 0u; i < alloc_sz; ++i) {
+            src_raw[i] = (uint8_t)(((i * 29u) ^ (i >> 7) ^ 0x5Au) & 255u);
+        }
+        memset(dst_raw, 0xEE, alloc_sz);
+
+        const uint8_t *src = src_raw + 64u + k_smp_cases[ci].src_off;
+        uint8_t *dst       = dst_raw + 64u + k_smp_cases[ci].dst_off;
+
+        V71r7SmpStats st_before, st_after;
+        v71r7_smp_get_stats(&st_before);
+        v71r7_copy_plane_smp(dst, src, w, h, 1, k_smp_cases[ci].use_smp);
+        v71r7_smp_get_stats(&st_after);
+
+        assert(memcmp(dst, src, bytes) == 0);
+        assert(dst[-1] == 0xEEu && dst[bytes] == 0xEEu);
+        if (k_smp_cases[ci].expect_smp) {
+            assert(st_after.dispatches_rear == st_before.dispatches_rear + 1u);
+            V71r7SmpPool *pool = v71r7_lut_core_smp_pool_peek();
+            assert(pool != NULL);
+            assert(pool->helpers[0].core == 2u && pool->helpers[1].core == 1u);
+            /* Rear MUST NEVER dispatch to helpers[1] (CPU0)! */
+            assert(st_after.helper_stripes[1] == st_before.helper_stripes[1]);
+            uint32_t stripes_run = (st_after.caller_stripes - st_before.caller_stripes) +
+                                   (st_after.helper_stripes[0] - st_before.helper_stripes[0]);
+            assert(stripes_run == k_smp_cases[ci].expect_stripes);
+        } else {
+            assert(st_after.dispatches_rear == st_before.dispatches_rear);
+        }
+
+        free(src_raw);
+        free(dst_raw);
+    }
+
+    /* j2b. Still JPEG (FX_Z8_LUT_HELPER_JPEG) STILL dispatches to BOTH helpers (CPU1 + CPU0)! */
+    {
+        const uint32_t H = 512u;
+        uint32_t *hits = (uint32_t *)calloc(H, sizeof(uint32_t));
+        assert(hits != NULL);
+        SmpVerifyCtx vc = { hits, H, 0u };
+        V71r7SmpStats st0, st1;
+        v71r7_smp_get_stats(&st0);
+        for (int rep = 0; rep < 4; ++rep) {
+            memset(hits, 0, H * sizeof(uint32_t));
+            v71r7_smp_run_stripes(FX_Z8_LUT_HELPER_JPEG, H, 16u, smp_verify_cb, &vc, FX_Z8_HB_JPEG_LANE0);
+            for (uint32_t r = 0u; r < H; ++r) assert(hits[r] == 1u);
+        }
+        v71r7_smp_get_stats(&st1);
+        assert(st1.dispatches_jpeg == st0.dispatches_jpeg + 4u);
+        assert(st1.helper_stripes[0] > st0.helper_stripes[0]);
+        assert(st1.helper_stripes[1] > st0.helper_stripes[1]);
+        free(hits);
+    }
+
+    /* j3. Scalar fallback when NEON sentinel is disabled -> 0-diff vs memcpy & 0 SMP dispatch */
+    v71r7_neon_sentinel_set_host_probe(injected_neon_fail_probe, NULL);
+    assert(v71r7_neon_sentinel_probe_once() == 0);
+    assert(v71r7_neon_sentinel_is_allowed() == 0);
+    {
+        uint32_t w = 1280u, h = 432u;
+        size_t bytes = (size_t)w * (size_t)h;
+        uint8_t *src = NULL, *dst = NULL;
+        assert(posix_memalign((void **)&src, 64u, bytes) == 0);
+        assert(posix_memalign((void **)&dst, 64u, bytes) == 0);
+        for (size_t i = 0u; i < bytes; ++i) src[i] = (uint8_t)((i * 17u + 3u) & 255u);
+        memset(dst, 0x33, bytes);
+
+        V71r7SmpStats st0, st1;
+        v71r7_smp_get_stats(&st0);
+        v71r7_copy_plane_smp(dst, src, w, h, 1, 1);
+        v71r7_smp_get_stats(&st1);
+        assert(st1.dispatches_rear == st0.dispatches_rear);
+        assert(memcmp(dst, src, bytes) == 0);
+        free(src);
+        free(dst);
+    }
+
+    v71r7_neon_sentinel_reset_for_test();
+    v71r7_lut_runtime_shutdown_for_test();
+    printf("  PASS (j)\n");
+}
+
+/* ============================================================================
+ * Test (k): V71.7-r17 Pool-Suspend Early Cancel (-1) & Undrained SMP (-2)
+ * ============================================================================ */
+typedef struct {
+    uint32_t *hits;
+    uint32_t  total_rows;
+    uint32_t  suspend_after_stripes;
+    uint32_t  stripes_seen;
+} R17SuspendSmpCtx;
+
+static void r17_suspend_smp_cb(void *arg, uint32_t r0, uint32_t r1, unsigned worker_idx)
+{
+    (void)worker_idx;
+    R17SuspendSmpCtx *sc = (R17SuspendSmpCtx *)arg;
+    uint32_t seq = __atomic_add_fetch(&sc->stripes_seen, 1u, __ATOMIC_ACQ_REL);
+    for (uint32_t r = r0; r < r1; ++r) {
+        assert(r < sc->total_rows);
+        __atomic_fetch_add(&sc->hits[r], 1u, __ATOMIC_RELAXED);
+    }
+    if (seq >= sc->suspend_after_stripes) {
+        V71r7DramAnchor *anc = v71r7_anchor();
+        __atomic_fetch_or(&anc->flags, V71R7_ANCHOR_FLAG_POOL_SUSPENDED, __ATOMIC_ACQ_REL);
+    }
+}
+
+typedef struct {
+    uint8_t *dst_y;
+    uint8_t  sentinel;
+    uint32_t stop_req;
+} R17MidStripeCtx;
+
+static void *r17_mid_stripe_suspender(void *arg)
+{
+    R17MidStripeCtx *mc = (R17MidStripeCtx *)arg;
+    while (!__atomic_load_n(&mc->stop_req, __ATOMIC_ACQUIRE)) {
+        if (__atomic_load_n(&mc->dst_y[0], __ATOMIC_RELAXED) != mc->sentinel) {
+            V71r7DramAnchor *anc = v71r7_anchor();
+            __atomic_fetch_or(&anc->flags, V71R7_ANCHOR_FLAG_POOL_SUSPENDED, __ATOMIC_ACQ_REL);
+            return NULL;
+        }
+        usleep(50);
+    }
+    return NULL;
+}
+
+static void test_k_r17_pool_suspend_and_undrained_smp(void)
+{
+    printf("[Test (k)] V71.7-r17 v71r7_smp_is_pool_suspended (-1), mid-stripe cancel & undrained SMP (-2)...\n");
+    v71r7_lut_runtime_shutdown_for_test();
+    memset(v71r7_host_dram_region, 0, sizeof(v71r7_host_dram_region));
+    v71r7_flight_init();
+    v71r7_neon_sentinel_reset_for_test();
+    assert(v71r7_neon_sentinel_probe_once() == 1);
+
+    FxZ8LutIoGate *gate = v71r7_io_gate();
+    __atomic_store_n(&gate->state, 0u, __ATOMIC_RELEASE);
+    fx_z8_lut_io_reopen(gate, 0);
+
+    uint32_t c3d_len = 0u;
+    uint8_t *c3d_buf = gen_cube_3d_cross(17u, &c3d_len);
+    assert(v71r7_lut_prepare_from_buffer(c3d_buf, c3d_len, "R17.CUBE", 40u, NULL) == 1);
+    free(c3d_buf);
+
+    V71r7DramAnchor *anc = v71r7_anchor();
+    assert(v71r7_smp_is_pool_suspended() == 0);
+
+    /* k1. Pre-entry pool_suspended == 1 immediately returns -1 on both OOP and in-place NV16 */
+    {
+        uint32_t w = 64u, h = 64u;
+        uint8_t *sy  = (uint8_t *)malloc(w * h);
+        uint8_t *suv = (uint8_t *)malloc(w * h);
+        uint8_t *dy  = (uint8_t *)malloc(w * h);
+        uint8_t *duv = (uint8_t *)malloc(w * h);
+        memset(sy, 120u, w * h);
+        memset(suv, 128u, w * h);
+        memset(dy, 0x55u, w * h);
+        memset(duv, 0xAAu, w * h);
+
+        __atomic_fetch_or(&anc->flags, V71R7_ANCHOR_FLAG_POOL_SUSPENDED, __ATOMIC_ACQ_REL);
+        assert(v71r7_smp_is_pool_suspended() == 1);
+
+        int rc_oop = v71r7_lut_apply_still_nv16_oop(sy, suv, 0u, 0u, dy, duv, 0u, 0u,
+                                                    w, h, w, w, NULL, NULL);
+        assert(rc_oop == -1);
+        assert(dy[0] == 0x55u && duv[0] == 0xAAu);
+
+        int rc_ip = v71r7_lut_apply_still_nv16(dy, duv, w, h, w, w, NULL, NULL);
+        assert(rc_ip == -1);
+        assert(dy[0] == 0x55u && duv[0] == 0xAAu);
+
+        __atomic_fetch_and(&anc->flags, ~V71R7_ANCHOR_FLAG_POOL_SUSPENDED, __ATOMIC_ACQ_REL);
+        assert(v71r7_smp_is_pool_suspended() == 0);
+        free(sy); free(suv); free(dy); free(duv);
+    }
+
+    /* k2. SMP caller + JPEG helper + sync-only halt immediately once POOL_SUSPENDED fires */
+    {
+        assert(v71r7_smp_ensure_started() == 1);
+        const uint32_t H = 1024u;
+        uint32_t *hits = (uint32_t *)calloc(H, sizeof(uint32_t));
+        assert(hits != NULL);
+        R17SuspendSmpCtx sc = { hits, H, 2u, 0u };
+        v71r7_smp_run_stripes(FX_Z8_LUT_HELPER_JPEG, H, 16u, r17_suspend_smp_cb, &sc,
+                              FX_Z8_HB_JPEG_LANE0);
+        assert(v71r7_smp_is_pool_suspended() == 1);
+        uint32_t touched = 0u;
+        for (uint32_t r = 0u; r < H; ++r) {
+            if (hits[r]) ++touched;
+        }
+        /* With 64 stripes and suspend triggered on stripe 2, almost all stripes MUST be skipped! */
+        assert(touched > 0u && touched < H / 2u);
+        __atomic_fetch_and(&anc->flags, ~V71R7_ANCHOR_FLAG_POOL_SUSPENDED, __ATOMIC_ACQ_REL);
+        free(hits);
+    }
+
+    /* k3. nv16_stripe_cb mid-stripe cancel (4-row cadence) returns -1 cleanly */
+    {
+        uint32_t w = 2048u, h = 512u;
+        uint8_t *sy  = (uint8_t *)malloc((size_t)w * h);
+        uint8_t *suv = (uint8_t *)malloc((size_t)w * h);
+        uint8_t *dy  = (uint8_t *)malloc((size_t)w * h);
+        uint8_t *duv = (uint8_t *)malloc((size_t)w * h);
+        assert(sy && suv && dy && duv);
+        memset(sy, 180u, (size_t)w * h);
+        memset(suv, 128u, (size_t)w * h);
+        memset(dy, 0x55u, (size_t)w * h);
+        memset(duv, 0x55u, (size_t)w * h);
+
+        R17MidStripeCtx mc = { dy, 0x55u, 0u };
+        pthread_t th;
+        assert(pthread_create(&th, NULL, r17_mid_stripe_suspender, &mc) == 0);
+        int rc = v71r7_lut_apply_still_nv16_oop(sy, suv, 0u, 0u, dy, duv, 0u, 0u,
+                                                w, h, w, w, NULL, NULL);
+        __atomic_store_n(&mc.stop_req, 1u, __ATOMIC_RELEASE);
+        pthread_join(th, NULL);
+        assert(rc == -1);
+        assert(v71r7_smp_is_pool_suspended() == 1);
+        /* Verify cancellation stopped mid-frame (last row still untouched sentinel 0x55) */
+        assert(dy[(size_t)(h - 1u) * w] == 0x55u);
+        __atomic_fetch_and(&anc->flags, ~V71R7_ANCHOR_FLAG_POOL_SUSPENDED, __ATOMIC_ACQ_REL);
+        free(sy); free(suv); free(dy); free(duv);
+    }
+
+    /* k4. Undrained SMP helper propagates -2 from BOTH v71r7_lut_apply_still_nv16_oop
+     *     AND in-place v71r7_lut_apply_still_nv16, then drains cleanly via quarantine_drained()! */
+    for (int mode = 0; mode < 2; ++mode) {
+        v71r7_smp_stop();
+        assert(v71r7_smp_ensure_started() == 1);
+        usleep(2000);
+        v71r7_smp_set_join_timeout_ms(1u); /* 1 ms timeout with cache=NULL heavy 3D stripes -> undrained -2 */
+
+        uint32_t w = 4096u, h = 320u; /* 10 stripes of 32 rows; scalar 3D cube >> 1 ms/stripe */
+        uint8_t *sy  = (uint8_t *)malloc((size_t)w * h);
+        uint8_t *suv = (uint8_t *)malloc((size_t)w * h);
+        uint8_t *dy  = (uint8_t *)malloc((size_t)w * h);
+        uint8_t *duv = (uint8_t *)malloc((size_t)w * h);
+        assert(sy && suv && dy && duv);
+        memset(sy, 110u, (size_t)w * h);
+        memset(suv, 140u, (size_t)w * h);
+        memset(dy, 110u, (size_t)w * h);
+        memset(duv, 140u, (size_t)w * h);
+
+        int saw_neg2 = 0;
+        for (int attempt = 0; attempt < 8 && !saw_neg2; ++attempt) {
+            int rc = (mode == 0)
+                         ? v71r7_lut_apply_still_nv16_oop(sy, suv, 0u, 0u, dy, duv, 0u, 0u,
+                                                          w, h, w, w, NULL, NULL)
+                         : v71r7_lut_apply_still_nv16(dy, duv, w, h, w, w, NULL, NULL);
+            if (rc == -2) {
+                saw_neg2 = 1;
+            }
+        }
+        assert(saw_neg2 == 1);
+        for (int t = 0; t < 400 && !v71r7_smp_quarantine_drained(); ++t) {
+            usleep(2000);
+        }
+        assert(v71r7_smp_quarantine_drained() == 1);
+        v71r7_smp_set_join_timeout_ms(0u);
+        free(sy); free(suv); free(dy); free(duv);
+    }
+
+    v71r7_lut_runtime_shutdown_for_test();
+    printf("  PASS (k)\n");
+}
+
 int main(void)
 {
     memset(v71r7_host_dram_region, 0, sizeof(v71r7_host_dram_region));
@@ -1839,8 +2609,11 @@ int main(void)
     test_f_xm6_hardening();
     test_g_r4_smp_fixes_cache_race_dormant();
     test_h_r7_baked_lut_and_neon_copy();
+    test_i_r11_direct_4mib_lut();
+    test_j_r10_stp_and_copy_plane_smp();
+    test_k_r17_pool_suspend_and_undrained_smp();
 
     v71r7_lut_runtime_shutdown_for_test();
-    printf("\n=== ALL 8 V71.7-r7 LUT CORE & XM6 HARDENING TEST GROUPS (a..h) PASSED (ASan+UBSan CLEAN) ===\n");
+    printf("\n=== ALL 11 V71.7-r17 LUT CORE & XM6 HARDENING TEST GROUPS (a..k) PASSED (ASan+UBSan CLEAN) ===\n");
     return 0;
 }

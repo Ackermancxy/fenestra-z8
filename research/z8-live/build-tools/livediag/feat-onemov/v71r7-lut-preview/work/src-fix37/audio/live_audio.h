@@ -4,8 +4,10 @@
 #include <stddef.h>
 #define LIVE_AUDIO_RATE 48000u
 #define LIVE_AUDIO_CHANNELS 2u
-#define LIVE_AUDIO_CAPACITY (6u * LIVE_AUDIO_RATE) /* 6.0 s headroom beyond 3.56 s IDR clips */
+#define LIVE_AUDIO_CAPACITY (24u * LIVE_AUDIO_RATE) /* 24.0 s continuous ring (4.40 MiB, fits existing 10.92 MiB granule) */
+#define LIVE_AUDIO_MIN_CAPACITY (6u * LIVE_AUDIO_RATE) /* legacy 6.0 s minimum for Suite 1b compat */
 #define LIVE_AUDIO_BYTES (LIVE_AUDIO_CAPACITY * 4u)
+#define LIVE_AUDIO_MIN_BYTES (LIVE_AUDIO_MIN_CAPACITY * 4u)
 enum live_audio_result { LAUDIO_OK=0, LAUDIO_UNAVAILABLE=-1, LAUDIO_ALLOC=-2,
  LAUDIO_STATE=-3, LAUDIO_RANGE=-4, LAUDIO_GAP=-5, LAUDIO_CANCELLED=-6,
  LAUDIO_BUSY=-7 };
@@ -60,6 +62,12 @@ int live_audio_freeze_best(struct live_audio *,struct live_audio_window);
 int live_audio_covers(const struct live_audio *,uint64_t begin_us,uint64_t now_us,uint64_t max_lag_us);
 int live_audio_get(struct live_audio *,uint32_t frame_offset,int16_t *stereo,
                    uint32_t capacity_frames,uint32_t *got,struct live_audio_info *);
+/* Model 2A lock-free continuous rolling-ring query & reader (no freeze/thaw wipe). */
+int live_audio_window_info(const struct live_audio *,struct live_audio_window,int best,
+                           struct live_audio_info *,uint64_t *first_index_out);
+int live_audio_read_continuous(const struct live_audio *,uint64_t first_index,uint32_t total_frames,
+                               uint32_t frame_offset,int16_t *stereo,uint32_t capacity_frames,
+                               uint32_t *got,const uint32_t *epoch_ptr,uint32_t expected_epoch);
 void live_audio_thaw(struct live_audio *); /* drop history after writer finishes */
 uint64_t live_audio_clock_us(void); /* CNTPCT_EL0/CNTFRQ_EL0, same as video */
 void live_audio_native_ops(struct live_audio_ops *); /* default unavailable */

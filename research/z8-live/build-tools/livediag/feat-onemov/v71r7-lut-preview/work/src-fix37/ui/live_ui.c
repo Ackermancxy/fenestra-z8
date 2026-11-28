@@ -1,11 +1,17 @@
 /* Overlay for the pinned fix-20261104 core. No writable statics/RX state. */
 #include "live_ui.h"
+#ifdef __clang__
+#pragma clang attribute push (__attribute__((minsize)), apply_to = function)
+#endif
 #include "icon32_shoot.h"
 #include "icon32_layout.h"
 #include "fenestra_memory.h"
 #include "fenestra_native_menu.h"
 #include "fenestra_native_display.h"
 #include "fx_registry.h"
+#ifdef __clang__
+#pragma clang attribute pop
+#endif
 #include <stdatomic.h>
 #include <stddef.h>
 #include "runtime.h"
@@ -47,6 +53,8 @@ typedef struct {
     uint64_t load_first_us;uint32_t load_waits,load_retries; /* v45 */
     struct evf_diag evf_diag; /* v53 passive: no earlier offset changes */
     _Atomic(void *) filmsim_context; /* filmsim-wlm: appended; earlier offsets unchanged */
+    _Atomic uint32_t standby_pause;
+    uint32_t c64_saved_photo_pc,c64_saved_video_pc;
 } UiState;
 _Static_assert(sizeof(FxSceneImage)==24u,"image ABI");
 _Static_assert(offsetof(UiState,badge_data)%4u==0u,"pixel alignment");
@@ -55,7 +63,7 @@ _Static_assert(offsetof(UiState,usb)==0x4828 && offsetof(UiState,shutdown)==24,"
 extern FxNativePage *live_old_menu_page(uint32_t,uint32_t);
 extern void live_old_menu_text(int32_t,int32_t,const uint16_t **,uint32_t *);
 extern uint64_t live_old_system_dispatch(void *,uint32_t);
-static CorePrefix *core_root(void) {
+static __attribute__((noinline,minsize)) CorePrefix *core_root(void) {
     uintptr_t root=((volatile uintptr_t *)(uintptr_t)UINT64_C(0xa032b50c8))[2];
     if(root<UINT64_C(0xa00000000)||root>UINT64_C(0xa40000000)-664u*sizeof(FxNativePage))return 0;
     FxNativePage *setup=(FxNativePage *)(root+663u*sizeof(FxNativePage));
@@ -64,18 +72,18 @@ static CorePrefix *core_root(void) {
     CorePrefix *s=(CorePrefix *)ptr;
     return s->magic==0x465a394du && s->installed && s->setup.count==46u?s:0;
 }
-static UiState *ui(void) {
+static __attribute__((noinline,minsize)) UiState *ui(void) {
     CorePrefix *s=core_root();if(!s)return 0;
     FxRegistry *g=fx_registry(&s->events[46],0);if(!g)return 0;
     uintptr_t p=__atomic_load_n(&g->live_ui,__ATOMIC_ACQUIRE);
     if(p<UINT64_C(0xa00000000)||p>UINT64_C(0xa40000000)-sizeof(UiState)||(p&7u))return 0;
     UiState *u=(UiState *)p;return u->magic==UI_MAGIC?u:0;
 }
-void *live_ui_engine_get(void) {UiState *u=ui();return u?atomic_load_explicit(&u->engine,memory_order_acquire):0;}
-_Atomic(void *) *live_ui_filmsim_context_slot(void) {UiState *u=ui();return u?&u->filmsim_context:0;}
+__attribute__((minsize)) void *live_ui_engine_get(void) {UiState *u=ui();return u?atomic_load_explicit(&u->engine,memory_order_acquire):0;}
+__attribute__((minsize)) _Atomic(void *) *live_ui_filmsim_context_slot(void) {UiState *u=ui();return u?&u->filmsim_context:0;}
 /* Called only while an explicit stock codec handoff is pending. Photo REC
  * itself keeps its speaker; a normal playback-view hold must not call this. */
-__attribute__((section(".live_extra"),noinline))
+__attribute__((section(".live_extra"),noinline,minsize))
 int live_ui_pb_audio_handoff(void) {
     CorePrefix *s=core_root();if(!s)return 1;
     FxRegistry *g=fx_registry(&s->events[46],0);if(!g)return 1;
@@ -84,17 +92,20 @@ int live_ui_pb_audio_handoff(void) {
     if((fn&3u)||fn<UINT64_C(0x40196000)||fn>=UINT64_C(0x401a0000))return 0;
     return ((int (*)(void))fn)();
 }
-void live_ui_engine_set(void *engine) {UiState *u=ui();if(u)atomic_store_explicit(&u->engine,engine,memory_order_release);}
-uint32_t live_ui_save_error(void) {UiState *u=ui();return u?atomic_load(&u->save_error):1u;}
-int livephoto_is_module_loaded(void) {
+__attribute__((minsize)) void live_ui_engine_set(void *engine) {UiState *u=ui();if(u)atomic_store_explicit(&u->engine,engine,memory_order_release);}
+__attribute__((minsize)) uint32_t live_ui_save_error(void) {UiState *u=ui();return u?atomic_load(&u->save_error):1u;}
+__attribute__((section(".live_extra"),noinline,minsize)) void live_ui_set_standby_pause(uint32_t pause) {UiState *u=ui();if(u)atomic_store(&u->standby_pause,pause?1u:0u);}
+__attribute__((section(".live_extra"),noinline,minsize)) uint32_t live_ui_usb_attached(void) {UiState *u=ui();return u?atomic_load(&u->usb):0u;}
+__attribute__((minsize)) int livephoto_is_module_loaded(void) {
     static const char k_lp_id[16]="livephoto";
     return FN(0x401ccde4,uint32_t (*)(const char *))(k_lp_id)!=0u;
 }
-void live_shutter_mute_set(uint32_t mute) {UiState *u=ui();if(u)atomic_store(&u->mute_live,mute?1u:0u);}
-uint32_t live_shutter_mute_get(void) {UiState *u=ui();return u?atomic_load(&u->mute_live):0u;}
+__attribute__((minsize)) void live_shutter_mute_set(uint32_t mute) {UiState *u=ui();if(u)atomic_store(&u->mute_live,mute?1u:0u);}
+__attribute__((minsize)) uint32_t live_shutter_mute_get(void) {UiState *u=ui();return u?atomic_load(&u->mute_live):0u;}
 /* v39/v71.7-r4: stock shutter-sound task, at its mute check (hooks.S live_shutter_entry).
  * Mute only while livephoto.wlm is loaded and Live is requested in photo mode.
  * Lock-free, no IO. */
+__attribute__((minsize))
 uint32_t live_shutter_gate(uint32_t stock) {
     live_shutter_diag(3u,stock);
     UiState *u=ui();if(!u)return stock;
@@ -108,7 +119,7 @@ uint32_t live_shutter_gate(uint32_t stock) {
  * UI & config persistence moved to livephoto.wlm EL0). Still allocates UiState,
  * publishes g->live_ui (for filmsim_context/engine/display/evf_diag), and boots
  * the runtime worker/mux_worker (needed for FilmSim UI poll & USB flag_step). */
-static void install(void) {
+static __attribute__((minsize)) void install(void) {
     CorePrefix *root=core_root();if(!root||ui())return;
     FxRegistry *g=fx_registry(&root->events[46],1);if(!g||g->live_ui)return;
     UiState *u=FN(0x40d2c408,void *(*)(uint32_t,uint32_t))((uint32_t)sizeof(*u),0u);
@@ -136,33 +147,34 @@ void live_ui_menu_text(int32_t language,int32_t id,const uint16_t **text,uint32_
     if(id>=0x1F40&&id<=0x1F4A&&v71r7_photo_menu_lookup_text(language,(uint32_t)id,text,bytes))return;
     live_old_menu_text(language,id,text,bytes);
 }
+__attribute__((minsize))
 uint64_t live_ui_system_dispatch(void *message,uint32_t sync) {
     uint32_t event=message?*(const uint32_t *)((const uint8_t *)message+32u):UINT32_MAX;
     UiState *u=ui();
     if(u&&(event==33u||event==34u)){atomic_store(&u->usb,event==33u);atomic_fetch_add(&u->usb_events,1u);}
     if(u&&(event==7u||event==8u||event==14u||event==15u||event==16u||event==24u||event==33u||event==34u))
         live_runtime_ui_event(event|atomic_load(&u->usb)<<8);
-    /* v71.5 A1: ev=7 (BSShutdown) fires for cancellable standby/auto-off even
-     * without USB (followed by ev=8 BSShutdownCancel on wake). Always flush
-     * LIVELOG and park BOOT-Z8.FLAG now (so a subsequent power-cut leaves no
-     * stale flag), but never forward ev=7 into live_old_system_dispatch (which
-     * runs irreversible stop_all() killing all .wlm plugins) and never latch
-     * u->shutdown=1 here. */
+    /* v71.7-r17: ev=7 (BSShutdown) is cancellable standby/auto-off. Run idempotent
+     * live_runtime_power_off_sync() (drains Audio/Live/flag_park if POWER_OFF_SYNC
+     * did not precede ev=7), save active C64 NP3 slots, and swap to safe stock proxy
+     * BEFORE Phase-1 NOR Save. Never forward ev=7 into irreversible stop_all(). */
     if(u&&event==7u) {
-        live_runtime_flag_park(1);
+        live_runtime_power_off_sync();
+        u->c64_saved_photo_pc=*(volatile uint32_t *)(uintptr_t)UINT64_C(0xa02983cf8);
+        u->c64_saved_video_pc=*(volatile uint32_t *)(uintptr_t)UINT64_C(0xa02983cfc);
+        FN(0x401a6908,void (*)(void))();
         atomic_fetch_add(&u->standby_kept,1u);
         return ((uint64_t (*)(void *,uint32_t))(uintptr_t)UINT64_C(0x401d6000))(message,sync);
     }
-    /* v71.5 A1: ev=8 (BSShutdownCancel) / ev=15 (BSSendPowerDownCancelDone):
-     * immediately restore parked BOOT-Z8.FLAG; plugins/Live/FilmSim stay live. */
-    if(u&&(event==8u||event==15u)) {
-        live_runtime_flag_park(0);
+    /* v71.7-r17: ev=8 (BSShutdownCancel): non-blocking no-op (0 ms, 0 Card I/O)
+     * so ShutdownCancel completes Audio/GUI resume uncontested before ev=15. */
+    if(u&&event==8u) {
+        live_runtime_event(8u);
     }
-    /* v71.5 A1: ev=14 (BSSendPowerDownDone): restore C64 proxy PC into stock
-     * settings while tasks are alive, without latching irreversible shutdown
-     * (ev=14 can still cancel via ev=8/12/15 before NonReleasePhase). */
+    /* v71.7-r17: ev=14 (BSSendPowerDownDone): abort pending backlog cleanly only;
+     * C64 proxy PC swap already ran on ev=7 BEFORE NOR Save. */
     if(u&&event==14u) {
-        FN(0x401a6908,void (*)(void))();
+        live_runtime_event(14u);
     }
     /* v71.6/v71.7 hotfix: ev=16 (eSyscCommandId_BSWaitEnableSuspend) is sent by
      * NonReleasePhase (0x40d6a6a0 -> 0x40d60d10 -> 0x40d61180) at the end of
@@ -178,6 +190,17 @@ uint64_t live_ui_system_dispatch(void *message,uint32_t sync) {
         }
     }
     uint64_t result=live_old_system_dispatch(message,sync);
+    /* v71.7-r17: ev=15 (BSSendPowerDownCancelDone): wake finished -> non-blocking
+     * standby resume (async BOOT-Z8.FLAG restore on worker) + restore C64 NP3 slots. */
+    if(u&&event==15u) {
+        live_runtime_standby_resume();
+        if(u->c64_saved_photo_pc>=0x1000u)
+            (void)FN(0x403f96a8,uint32_t (*)(uint32_t))(u->c64_saved_photo_pc);
+        if(u->c64_saved_video_pc>=0x1000u)
+            (void)FN(0x403f96a8,uint32_t (*)(uint32_t))(u->c64_saved_video_pc);
+        u->c64_saved_photo_pc=0u;
+        u->c64_saved_video_pc=0u;
+    }
     if(u&&event==24u)atomic_store(&u->reload,1u);
     if(event==19u){install();v71r7_photo_menu_boot_once();}
     return result;
@@ -197,7 +220,7 @@ extern int live_encoder_is_parked(const live_encoder *e);
 #define PB_RT_OFF_NB_STARTS 9368u
 #define PB_RT_OFF_NB_FAIL   9404u
 
-static void lp_copy(void *dst,const void *src,size_t n) {
+static __attribute__((noinline,minsize)) void lp_copy(void *dst,const void *src,size_t n) {
     uint8_t *d=(uint8_t *)dst;const uint8_t *s=(const uint8_t *)src;
     while(n--)*d++=*s++;
 }
@@ -205,7 +228,7 @@ static uint16_t lp_sat16(uint32_t v) { return v>65535u?65535u:(uint16_t)v; }
 static uint8_t lp_active_drive(void) {
     return (CS_STATE[0]==0x314c5343u&&CS_STATE[1]==2u)?(uint8_t)'B':(uint8_t)'A';
 }
-static uint8_t *lp_pb_raw(FxRegistry *g) {
+static __attribute__((noinline,minsize)) uint8_t *lp_pb_raw(FxRegistry *g) {
     if(!g)return 0;
     uintptr_t p=__atomic_load_n(&g->playback,__ATOMIC_ACQUIRE);
     if(!fx_registry_ram(p,PB_RT_MIN_BYTES))return 0;
@@ -214,7 +237,7 @@ static uint8_t *lp_pb_raw(FxRegistry *g) {
        *(const uint32_t *)(const void *)(b+4u)<PB_RT_MIN_BYTES)return 0;
     return b;
 }
-static uint8_t lp_get_pb_key(FxRegistry *g,uint8_t *pb) {
+static __attribute__((minsize)) uint8_t lp_get_pb_key(FxRegistry *g,uint8_t *pb) {
     if(pb) {
         uint32_t k=__atomic_load_n((uint32_t *)(void *)(pb+PB_RT_OFF_KEY),__ATOMIC_ACQUIRE);
         return k==9u?9u:0u;
@@ -226,7 +249,7 @@ static uint8_t lp_get_pb_key(FxRegistry *g,uint8_t *pb) {
     }
     return 9u;
 }
-static void lp_set_pb_key(FxRegistry *g,uint8_t key) {
+static __attribute__((minsize)) void lp_set_pb_key(FxRegistry *g,uint8_t key) {
     uint32_t k=key==9u?9u:0u;
     if(g)__atomic_store_n(&g->spare[1],k?2u:1u,__ATOMIC_RELEASE);
     uint8_t *pb=lp_pb_raw(g);
@@ -239,7 +262,7 @@ static void lp_set_pb_key(FxRegistry *g,uint8_t key) {
         while(!__atomic_compare_exchange_n(gp,&old,next,1,__ATOMIC_SEQ_CST,__ATOMIC_RELAXED));
     }
 }
-static void lp_fill_state(LivePhotoIpcState *out) {
+static __attribute__((noinline,minsize)) void lp_fill_state(LivePhotoIpcState *out) {
     memset(out,0,sizeof(*out));
     out->magic=LP_IPC_MAGIC;
     out->active_drive=lp_active_drive();
@@ -297,6 +320,7 @@ static void lp_fill_state(LivePhotoIpcState *out) {
 }
 /* V71.7-r4 Live Photo slots.state EL1 IPC handler (ops 49..51, magic 'LPI1').
  * Dispatched from filmsim_slots_svc_dispatch; lives in .text (live_primary). */
+__attribute__((minsize))
 int live_ipc_service_call(uint32_t raw_op,const void *req,uint32_t req_bytes,
                           void *resp,uint32_t *resp_bytes) {
     if(!resp_bytes)return -2;
@@ -349,12 +373,18 @@ int live_ipc_service_call(uint32_t raw_op,const void *req,uint32_t req_bytes,
     return -3; /* FX_CAPABILITY */
 }
 static void icon32_hide_display(UiState *,int);
-static void hide(UiState *u) {
+static __attribute__((noinline,minsize)) void hide(UiState *u) {
     atomic_store_explicit(&u->gate,(atomic_load(&u->gate)&~UINT64_C(1))+2u,memory_order_release);
     if(u->display.attached&&!atomic_load_explicit(&u->display.readers,memory_order_acquire))icon32_hide_display(u,0);
     u->display_status=UINT32_MAX;u->icon_retry=0u;u->icon_fallback_until=0u;
 }
+#ifdef __clang__
+#pragma clang attribute push (__attribute__((minsize)), apply_to = function)
+#endif
 #include "icon32_alpha.h"
+#ifdef __clang__
+#pragma clang attribute pop
+#endif
 /* icon32: caller is the sole UI worker; GUI callbacks borrow retained bytes. */
 static void icon32_lock(void) {
     FN(0x40d2bfb4,void (*)(void *))((void *)(uintptr_t)UINT64_C(0xa032bbd68));
@@ -365,7 +395,7 @@ static void icon32_unlock(void) {
 /* Original callback's gate contract; caller already holds the GUI mutex.
  * The pinned public is_current wrapper takes that mutex before calling
  * 0x401a29c4. Use just its under-lock predicate here. */
-static uint32_t icon32_shoot_draw(void *object,void *unused) {
+static __attribute__((minsize)) uint32_t icon32_shoot_draw(void *object,void *unused) {
     (void)unused;
     FxNativeDisplay *d=object;
     UiState *u=(UiState *)((uint8_t *)d - offsetof(UiState,display));
@@ -389,14 +419,14 @@ static uint32_t icon32_shoot_draw(void *object,void *unused) {
  * light up clockwise from 12 o'clock as the pre-roll fills (ring centre 20,22 in the 110x44 art,
  * arcs at radius 14..17 centred on multiples of 30 degrees). */
 #define ICON32_DIM_GAIN 110u
-static uint32_t icon32_ring_seg(uint32_t x,uint32_t y) {
+static __attribute__((minsize)) uint32_t icon32_ring_seg(uint32_t x,uint32_t y) {
     int32_t dx=(int32_t)(2u*x+1u)-40,dy=(int32_t)(2u*y+1u)-44;
     if(x>=40u||dx*dx+dy*dy<26*26)return 12u;
     uint32_t ax=(uint32_t)(dx<0?-dx:dx),ay=(uint32_t)(dy<0?-dy:dy);
     uint32_t j=ay*1000u<268u*ax?0u:ay<ax?1u:ay*1000u<3732u*ax?2u:3u;
     return dx>=0&&dy>=0?j:dx<0&&dy>=0?6u-j:dx<0?6u+j:(12u-j)%12u;
 }
-static void icon32_state_rgba(const Icon32Asset *a,uint32_t i,uint32_t phase,int busy,uint32_t progress,uint8_t out[4]) {
+static __attribute__((minsize)) void icon32_state_rgba(const Icon32Asset *a,uint32_t i,uint32_t phase,int busy,uint32_t progress,uint8_t out[4]) {
     if(busy||progress>=12u){icon32_shoot_rgba(a,i,phase,busy,out);return;}
     uint8_t pair=icon32_shoot_pixel(a,i),alpha=pair&15u;
     uint32_t k=icon32_ring_seg(i%a->w,i/a->w);
@@ -404,7 +434,7 @@ static void icon32_state_rgba(const Icon32Asset *a,uint32_t i,uint32_t phase,int
     out[0]=out[1]=out[2]=alpha?(uint8_t)(((pair>>4)*gain+alpha/2u)/alpha):0u;
     out[3]=(uint8_t)(alpha*17u);
 }
-static void icon32_compose(UiState *u,uint32_t status,uint32_t phase) {
+static __attribute__((noinline,minsize)) void icon32_compose(UiState *u,uint32_t status,uint32_t phase) {
     const uint32_t *target=u->display.target;
     Icon32Asset asset=icon32_shoot_select(target[0],target[1],target[2]);
     const uint32_t w=asset.w,h=asset.h;
@@ -437,7 +467,7 @@ static void icon32_compose(UiState *u,uint32_t status,uint32_t phase) {
     u->scene.count=n;
 }
 /* Normal exit: retire just this attachment. No full-backing clear. */
-static void icon32_hide_display(UiState *u,int reflow) {
+static __attribute__((noinline,minsize)) void icon32_hide_display(UiState *u,int reflow) {
     FxNativeDisplay *d=&u->display;
     const FxNativeDisplayProfile *p=(const FxNativeDisplayProfile *)(uintptr_t)UINT64_C(0x401dee00);
     icon32_lock();
@@ -467,7 +497,7 @@ static void icon32_hide_display(UiState *u,int reflow) {
     if(published&&!reflow)ICON32_VG(p,native_menu_compositor_submit,void (*)(void *,uint32_t,uint32_t))
         ((void *)(uintptr_t)p->native_menu_progress,3u,7u);
 }
-static void icon32_unlink_stale(UiState *u) {
+static __attribute__((noinline,minsize)) void icon32_unlink_stale(UiState *u) {
     atomic_store_explicit(&u->gate,(atomic_load(&u->gate)&~UINT64_C(1))+2u,memory_order_release);
     icon32_hide_display(u,1);
     u->display_status=UINT32_MAX;u->icon_retry=0u;u->icon_fallback_until=0u;u->icon_fail_streak=0u;
@@ -483,16 +513,16 @@ static void icon32_unlink_stale(UiState *u) {
 /* v47: parenthesised. v44-v46 expanded `*(T*)(uintptr_t)0x401dee00+192`, i.e. (first profile word)+192,
  * so the check never matched and the target was never re-attached on hw. */
 #define ND_PROFILE_TARGET_ENABLED (UINT64_C(0x401dee00)+192u)
-static int overlay_target_off(const UiState *u) {
+static __attribute__((noinline,minsize)) int overlay_target_off(const UiState *u) {
     if(!u->display.attached||!u->display.global_overlay)return 0;
     /* v52: the pinned profile adapts GUI (group,output) to native (output,group). */
     uintptr_t enabled=*(const volatile uintptr_t *)(uintptr_t)ND_PROFILE_TARGET_ENABLED;
     return !(FN(enabled,uint32_t (*)(uint32_t,uint32_t,uint32_t))
         (u->display.target[0],u->display.target[1],u->display.target[2])&1u);
 }
-static void indicator(UiState *u,uint32_t status) {
+static __attribute__((noinline,minsize)) void indicator(UiState *u,uint32_t status) {
     uint32_t photo=*(volatile uint32_t *)(uintptr_t)UINT64_C(0xa03bd062c)==0u;
-    if(!photo||!(status&LIVE_REQUESTED)||atomic_load(&u->shutdown)){hide(u);return;}
+    if(!photo||!(status&LIVE_REQUESTED)||atomic_load(&u->shutdown)||atomic_load(&u->standby_pause)){hide(u);return;}
     if(u->display.attached&&!fx_native_display_is_current(&u->display)){u->not_current++;icon32_unlink_stale(u);return;}
     if(overlay_target_off(u)){u->target_lost++;icon32_unlink_stale(u);return;}
     struct live_runtime *rt=atomic_load_explicit(&u->engine,memory_order_acquire);
@@ -526,6 +556,8 @@ static void indicator(UiState *u,uint32_t status) {
         r=fx_native_display_attach_global(&u->display,&u->scene);
         if(r!=FX_OK) {
             u->last_present_us=t;u->present_fail++;u->icon_retry=1u;
+            if(rt&&(u->present_fail<=8u||(u->present_fail&255u)==0u))
+                live_log(&rt->stream,t,EV_ICON,status,((uint64_t)(uint32_t)r<<32)|u->display.error);
             return;
         }
     }
@@ -568,7 +600,7 @@ uint64_t live_ui_evf_submit(void *progress,uint32_t groups,uint32_t outputs) {
 }
 /* Sole UI worker; four bounded reads under the same GUI exclusion as drawing.
  * Fixed root is static native RAM. Foreign pointers are never followed. */
-__attribute__((noinline))
+__attribute__((noinline,minsize))
 static void live_ui_evf_sample(UiState *u) {
     struct evf_diag *q=&u->evf_diag;uint32_t n=q->used;
     if(n>=EVF_DIAG_SAMPLES)return;
@@ -603,7 +635,7 @@ static void live_ui_evf_sample(UiState *u) {
 /* Called by log_step only after its existing write-rate gate. No GUI lock.
  * Immutable published records become ordinary LLG2 crumbs immediately before
  * the normal file write. The original log format and writer are unchanged. */
-__attribute__((noinline))
+__attribute__((noinline,minsize))
 void live_ui_evf_flush(struct live_runtime *r) {
     UiState *u=ui();if(!u)return;struct evf_diag *q=&u->evf_diag;
     uint32_t published=atomic_load_explicit(&q->published,memory_order_acquire);
@@ -623,6 +655,7 @@ void live_ui_evf_flush(struct live_runtime *r) {
     q->drained=1u;
 }
 
+__attribute__((minsize))
 void live_ui_poll(void) {
     UiState *u=ui();if(!u)return;
     if(atomic_load(&u->shutdown)){filmsim_runtime_on_stop();hide(u);return;}
@@ -634,7 +667,7 @@ void live_ui_poll(void) {
         if(u->display.attached||u->display_status!=UINT32_MAX)hide(u);
         return;
     }
-    live_ui_evf_sample(u);
+    if(!atomic_load(&u->standby_pause))live_ui_evf_sample(u);
     indicator(u,live_status());
 }
 /* Read-only QEMU diagnostic schema, never a mutable fixed-address mailbox. */

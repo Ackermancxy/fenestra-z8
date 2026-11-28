@@ -162,7 +162,66 @@ typedef struct {
                             uint8_t *y_cpu,
                             uint32_t width, uint32_t height,
                             uint32_t y_stride);
+
+    /* V71.7-r8 Optional Async XM6 Preview HDF (0 ms CPU2 wait via Frame N / N+1 overlap).
+     * tok_buf is caller-supplied opaque storage (>= 64 bytes, 8-byte aligned).
+     * begin_hdf_nv12 returns: 0 = async submitted (MUST call finish_hdf_nv12),
+     *                         1 = unavailable/fallback (caller uses apply_hdf_nv12). */
+    int (*begin_hdf_nv12)(void *ctx,
+                          uint8_t *y_cpu, uint8_t *uv_cpu,
+                          uintptr_t y_dma, uintptr_t uv_dma,
+                          uint32_t width, uint32_t height,
+                          uint32_t y_stride, uint32_t uv_stride,
+                          uint8_t hdf_level, uint8_t xm6_mode,
+                          void *tok_buf, uint32_t tok_bytes);
+
+    /* Non-blocking acquire poll of XM6 Core 0 done_flag (returns non-zero if DSP done). */
+    int (*poll_hdf_done)(void *ctx);
+
+    /* Complete an async preview HDF submitted by begin_hdf_nv12.
+     * Returns: 0 = OK (XM6 applied + post-invalidated), 1 = fallback (run ARM HDF),
+     *         -1 = skipped/dirty, -2 = hung DMA (MUST quarantine bank!). */
+    int (*finish_hdf_nv12)(void *ctx, void *tok_buf, uint32_t tok_bytes);
+
+    /* V71.7-r8 Optional Fused Stage 2 Grain + Single-Pass Non-Temporal Live LBUF Tee (2-core SMP).
+     * When tee_y_dst != NULL, streams ungrained Y to tee_y_dst (stnp) while applying Zf grain
+     * in-place to y_cpu + fused dc cvac, and copies uv_cpu -> tee_uv_dst across 2-core SMP (stnp).
+     * Returns 0 if applied, >0 if bypassed, -2 on hung SMP. */
+    int (*apply_grain_and_tee_nv12)(void *ctx,
+                                    uint8_t *y_cpu, const uint8_t *uv_cpu,
+                                    uint32_t width, uint32_t height,
+                                    uint32_t y_stride, uint32_t uv_stride,
+                                    uint8_t *tee_y_dst, uint8_t *tee_uv_dst);
 } V71r7WysiwygOps;
+
+/* V71.7-r12 Shared 64 B XM6 Fused Grain + LBUF Dual-DMA Tee Token ABI
+ * (matches z8_xm6_bridge.h byte-for-byte; preserves 72 B V71r7WysiwygOps). */
+#ifndef V71R7_XM6_FUSED_REQ_MAGIC
+#define V71R7_XM6_FUSED_REQ_MAGIC       UINT32_C(0x52313246) /* "R12F" */
+#define V71R7_XM6_FUSED_REQ_GRAIN       0x01U
+#define V71R7_XM6_FUSED_REQ_TEE_LBUF    0x02U
+#define V71R7_XM6_FUSED_REQ_SKIP_IVAC   0x04U
+#define V71R7_XM6_FUSED_OUT_GRAIN       0x01U
+#define V71R7_XM6_FUSED_OUT_TEE_LBUF    0x02U
+#define V71R7_XM6_FUSED_OUT_POST_GRAIN  0x04U
+#endif
+
+typedef struct {
+    uint64_t opaque_head[5]; /* +0x00 .. +0x27 (40 B) */
+    uint32_t fused_magic;    /* +0x28 (4 B) */
+    uint8_t  req_flags;      /* +0x2c (1 B) */
+    uint8_t  applied_flags;  /* +0x2d (1 B) */
+    int8_t   live_slot;      /* +0x2e (1 B) */
+    uint8_t  reserved_2f;    /* +0x2f (1 B) */
+    uint64_t opaque_tail[2]; /* +0x30 .. +0x3f (16 B) */
+} V71r7Xm6FusedTok;
+
+_Static_assert(sizeof(V71r7Xm6FusedTok) == 64U &&
+               offsetof(V71r7Xm6FusedTok, fused_magic) == 0x28U &&
+               offsetof(V71r7Xm6FusedTok, req_flags) == 0x2cU &&
+               offsetof(V71r7Xm6FusedTok, applied_flags) == 0x2dU &&
+               offsetof(V71r7Xm6FusedTok, live_slot) == 0x2eU,
+               "V71r7Xm6FusedTok 64B ABI");
 
 /* Verified stock ROM hook site metadata (exported in .rodata). */
 typedef struct {

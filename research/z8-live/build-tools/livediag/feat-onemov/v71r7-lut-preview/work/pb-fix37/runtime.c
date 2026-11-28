@@ -435,12 +435,12 @@ static void worker(void *arg){
    r->journal=(LiveSyncJournal){0};r->sync.generation=LOAD(&r->media_epoch);
    r->sync.gc_ready=0;r->gc_attempted=0;r->sync_resets++;STORE(&r->sync_reset,0);unlock(r);
   }
-  if(!r->gc_attempted&&!LOAD(&r->sync_reset)){
+  if(!r->gc_attempted&&!LOAD(&r->sync_reset)&&!LOAD(&r->standby_pause)){
    r->gc_attempted=1;
    if(lock(r)){r->gc_result=live_native_sync_gc_boot(&r->journal,&r->sync);unlock(r);}
    else r->gc_result=-1;
   }
-  uint32_t id=0,key=LOAD(&r->key_epoch);int active=current(&id)&&!LOAD(&r->shutdown);
+  uint32_t id=0,key=LOAD(&r->key_epoch);int active=current(&id)&&!LOAD(&r->shutdown)&&!LOAD(&r->standby_pause);
   if(key!=lastkey){hide(r);r->blocked_key_epoch=key;lastkey=key;}
   /* v37: a key press hides the badge for the native redraw; it used to stay away until
    * another photo was shown. Bring it back once the keys have been quiet for 0.7 s. */
@@ -481,7 +481,7 @@ static void worker(void *arg){
     if((dt>=50000u&&!w5)||dt>2500000u){nb_end(r);STORE(&r->ui_leaving,0);r->blocked_key_epoch=0;}
    }
   } else nb2_idle=0;
-  if(lock(r)){live_native_sync_step(&r->journal,&r->sync);unlock(r);}
+  if(!LOAD(&r->standby_pause)&&lock(r)){live_native_sync_step(&r->journal,&r->sync);unlock(r);}
   yield();
  }
 }
@@ -507,14 +507,15 @@ void pb_system_notify(const void *message){
  uint32_t event=*(const uint32_t*)((const uint8_t*)message+32);
  /* PM lifecycle (C3.11 0x40d67260 / 0x40d6a6a0, aligned with src-fix37):
   *  - ev=7  (BSShutdown) is cancellable (and USB standby may never send ev=8):
-  *          soft gate-close & cache clear only, NEVER set permanent shutdown=1!
+  *          soft gate-close, cache clear & standby_pause=1, NEVER permanent shutdown=1!
   *  - ev=8  (BSShutdownCancel) / ev=15 (BSSendPowerDownCancelDone):
-  *          clear shutdown & lookup caches so playback/badge resume cleanly.
+  *          clear shutdown & lookup caches; clear standby_pause ONLY on ev=15.
   *  - ev=16 (BSWaitEnableSuspend): fires at end of cold boot (NonReleasePhase
   *          0x40d6a6a0, t~1.75s on real Z8) to signal suspend is now allowed —
   *          NOT a shutdown event! Never latch shutdown=1 on ev=16.
   *  - ev=22..31: native card lifecycle events (including format, slot at +40). */
  if(event==7u||(event>=22u&&event<=31u)){
+  if(event==7u)STORE(&r->standby_pause,1u);
   pb_close_gate(r,0);
   atomic_fetch_add_explicit(&r->key_epoch,1,memory_order_acq_rel);
   STORE(&r->cache_valid,0);
@@ -528,6 +529,7 @@ void pb_system_notify(const void *message){
   STORE(&r->shutdown,0);
   STORE(&r->cache_valid,0);
   STORE(&r->neg_cached_epoch,0);
+  if(event==15u)STORE(&r->standby_pause,0u);
  }
 }
 uint32_t pb_key_notify(const uint8_t *body){

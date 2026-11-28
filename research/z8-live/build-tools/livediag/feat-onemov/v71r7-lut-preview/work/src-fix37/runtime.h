@@ -7,11 +7,7 @@
 #include "audio/live_audio_z8.h"
 #include "audio/live_shutter_z8.h"
 #define LIVE_RUNTIME_MAGIC 0x4c415231u
-struct live_ticket {
- uint64_t descriptor, generation, size, success_us;
- uint32_t fd, file_id, card_epoch, open, success, closed;
- char path[32];
-};
+/* struct live_ticket is defined in capture/live_stream.h (shared with live_cont_state). */
 /* Worker-owned observations, not a native DMA lease. Fits retired lv_geo. */
 struct live_picker_time {
  struct la_source selected;
@@ -90,6 +86,9 @@ struct live_runtime {
     uint8_t flip_obs_slot[512];
    };
    uint32_t log_force_req;           /* Bytes 768..771: V71.7-r4 LP_OP_FLUSH_LOG atomic trigger */
+   uint32_t cont_pad;                /* Bytes 772..775: 8-byte alignment padding */
+   struct live_cont_state *cont;     /* Bytes 776..783: V71.7-r13 Model 2A heap state (NULL=legacy) */
+   uint32_t standby_pause;           /* Bytes 784..787: V71.7-r17 cancellable standby pause (distinct from shutdown) */
   };
  };
  uint32_t lv_regs_n;
@@ -108,6 +107,8 @@ _Static_assert(offsetof(struct live_runtime,w5_close_lock)==19284u,"v53/v70 w5_c
 _Static_assert(offsetof(struct live_runtime,w5_mirror)==offsetof(struct live_runtime,lv_regs),"w5_mirror offset");
 _Static_assert(offsetof(struct live_runtime,flip_obs)==offsetof(struct live_runtime,lv_regs)+256u,"flip_obs offset");
 _Static_assert(offsetof(struct live_runtime,log_force_req)==offsetof(struct live_runtime,lv_regs)+768u,"log_force_req offset");
+_Static_assert(offsetof(struct live_runtime,cont)==offsetof(struct live_runtime,lv_regs)+776u,"cont offset");
+_Static_assert(offsetof(struct live_runtime,standby_pause)==offsetof(struct live_runtime,lv_regs)+784u,"standby_pause offset");
 /* card-slot: second-card Live copy state. struct live_runtime is size-pinned (Wave5 ABI),
  * so this lives in the boot-cleared C64 reservation tail (RES+0xF0100, no other user).
  * state 0 idle, 1 waiting for the other card's JPG, 2 copying. */
@@ -127,4 +128,6 @@ uint32_t live_open_wrap(void *file);
 uint32_t live_layout_switch_wrap(const void *req);
 void live_movs_alloc_wrap(void *out);
 void live_prores_bringup_notify(void);
+void live_runtime_power_off_sync(void);
+void live_runtime_standby_resume(void);
 #endif

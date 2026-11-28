@@ -141,9 +141,14 @@ def main():
                 if ln.startswith("[GRN"):
                     summary["grain"].append(ln.strip())
 
-    if mode in ("all", "hdf", "evf"):
-        print("\n================ SLOT 41 Ricoh HDF v2 NikonDMA (26 cases) ================", flush=True)
-        hdf_batches = [(22, 26)] if mode == "evf" else [(0, 8), (8, 15), (15, 19), (19, 22), (22, 26)]
+    if mode in ("all", "hdf", "evf", "fused"):
+        print("\n================ SLOT 41 Ricoh HDF v2 NikonDMA (32 cases) ================", flush=True)
+        if mode == "evf":
+            hdf_batches = [(22, 26), (26, 32)]
+        elif mode == "fused":
+            hdf_batches = [(26, 32)]
+        else:
+            hdf_batches = [(0, 8), (8, 15), (15, 19), (19, 22), (22, 26), (26, 32)]
         for b0, b1 in hdf_batches:
             tag = f"hdf_{b0}_{b1}"
             obj_p = TESTS / f"{tag}.o"

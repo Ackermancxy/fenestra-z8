@@ -31,7 +31,8 @@ void pb_output_target_enable(uint32_t group,uint32_t output,uint32_t target,uint
 FxResult pb_output_initialize_global(void *surface) {
     uint8_t *bytes=surface;uint32_t nonzero=0;
     for(uint32_t i=0;i<0x118u;i++)nonzero|=bytes[i];
-    if(nonzero && *(uint32_t *)(void *)bytes!=0x7fdfu)return FX_OK;
+    uint32_t id=*(uint32_t *)(void *)bytes;
+    if(nonzero && id!=0x7fdfu && id!=0u)return FX_OK;
     if(nonzero && (*(uintptr_t *)(void *)(bytes+0x48u)!=UINT64_C(0x40325a80) ||
         *(uintptr_t *)(void *)(bytes+0xb0u)!=UINT64_C(0x4032987c) ||
         *(uintptr_t *)(void *)(bytes+0x40u)))return FX_CAPABILITY;

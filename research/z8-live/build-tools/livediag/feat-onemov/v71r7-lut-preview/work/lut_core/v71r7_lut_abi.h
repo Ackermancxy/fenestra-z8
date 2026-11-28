@@ -574,7 +574,7 @@ uint32_t v71r7_watchdog_poll(uint64_t now_tick);
 int v71r7_neon_sentinel_is_allowed(void);
 int v71r7_neon_sentinel_probe_once(void); /* Called once per worker startup */
 
-/* --- Shared CPU2+CPU3 lock-free stripe pool (work/lut_core/smp.c) --- */
+/* --- Shared 3-Core SMP (CPU0+CPU1 helpers + CPU2 caller) lock-free stripe pool (work/lut_core/smp.c) --- */
 typedef void (*V71r7SmpStripeFn)(void *ctx, uint32_t row_begin, uint32_t row_end, unsigned worker_idx);
 int      v71r7_smp_ensure_started(void);
 void     v71r7_smp_run_stripes(uint64_t helper_owner, uint32_t total_rows, uint32_t stripe_rows,
@@ -604,21 +604,39 @@ int v71r7_lut_is_active_for(uint32_t stage_bit, uint32_t *gen_out, int *is_1d_se
 int v71r7_lut_apply_still_nv16(uint8_t *y, uint8_t *uv, uint32_t width, uint32_t height,
                                uint32_t y_stride, uint32_t uv_stride,
                                uint32_t *cache_words_4mib, uint32_t *cache_gen_inout);
-/* Apply active LUT Stage 0 to Live/Layer-0 NV12 frame using 4 MiB cache */
+/* V71.7-r11 pre-filled direct-lookup 64x64x256 (4 MiB) YCbCr LUT chunk builder:
+ * builds Cr slices [first_cr, end_cr) on clean 2-core CPU2+CPU1 SMP when use_smp && span>=8.
+ * Returns: 1 = ok, 0 = inactive/gen mismatch, -2 = undrained SMP quarantine. */
+int v71r7_lut_build_direct_4mib_rows(uint32_t *table_4mib, uint32_t expected_gen,
+                                     uint32_t first_cr, uint32_t end_cr, int use_smp);
+/* Apply active LUT Stage 0 to Live/Layer-0 NV12 frame using 4 MiB direct-lookup LUT */
 int v71r7_lut_apply_nv12(uint8_t *y, uint8_t *uv, uint32_t width, uint32_t height,
                          uint32_t y_stride, uint32_t uv_stride,
                          uint32_t *cache_words_4mib, uint32_t *cache_gen_inout,
                          int use_smp);
+/* V71.7-r8/r11 partial even row-range [first_row, end_row) NV12 4 MiB direct-lookup apply
+ * (enables split-frame LUT grading; stats increment only when first_row == 0). */
+int v71r7_lut_apply_nv12_rows(uint8_t *y, uint8_t *uv,
+                              uint32_t width, uint32_t height,
+                              uint32_t y_stride, uint32_t uv_stride,
+                              uint32_t *cache_4mib, uint32_t *cache_gen_inout,
+                              uint32_t first_row, uint32_t end_row,
+                              int use_smp);
 /* V71.7-r7 fast L2-resident 528 KiB pre-baked 64x64x33 YCbCr 3D LUT NV12 path
  * (lazily bakes 64 Cr slices across 2 SMP cores on generation change, 0 cache misses!). */
 int v71r7_lut_apply_nv12_baked(uint8_t *y, uint8_t *uv, uint32_t width, uint32_t height,
                                uint32_t y_stride, uint32_t uv_stride,
                                uint32_t *baked_table_528k, uint32_t *baked_gen_inout,
                                int use_smp);
+/* V71.7-r10 warm-stp (bit1=0) / stnp (bit1=1) + balanced 2-core SMP (CPU2+CPU1) plane copy
+ * with optional inline dc ivac (bit0=1). */
+void v71r7_copy_plane_smp(uint8_t *dst, const uint8_t *src,
+                          uint32_t width, uint32_t rows,
+                          int do_dc_ivac, int use_smp);
 
 /* --- Layer 0 WYSIWYG preview & Power Sync (work/lut_preview/) --- */
 int       v71r7_layer0_init(void);
-void      v71r7_layer0_pool_suspend(void); /* MANDATORY HangFix V69 hook: drain VSync + free 14.55MiB */
+int       v71r7_layer0_pool_suspend(void); /* MANDATORY HangFix V69 hook: drain VSync + free 14.55MiB (0=drained,1=busy,2=quar) */
 void      v71r7_layer0_pool_resume(void);  /* Re-arm workspace lazily when returning to Photo Mode */
 void      v71r7_layer0_power_off_sync(void);
 void      v71r7_layer0_power_cancel_sync(void);

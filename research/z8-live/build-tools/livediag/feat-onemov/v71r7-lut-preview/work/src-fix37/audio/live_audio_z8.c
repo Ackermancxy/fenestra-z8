@@ -24,7 +24,7 @@ static int native_codec_write(uint32_t reg,uint32_t value) {
  return FN(0x40c7f824,int (*)(uint32_t,uint32_t))(reg,value);
 }
 static void native_sleep(uint32_t ms) {FN(0x40187b00,int32_t (*)(uint32_t))(ms);}
-static void copy(void *d,const void *s,uint32_t n) {
+static __attribute__((minsize)) void copy(void *d,const void *s,uint32_t n) {
  uint8_t *o=d;const uint8_t *i=s;
  for(uint32_t k=0;k<n;k++)o[k]=i[k];
 }
@@ -33,6 +33,7 @@ static void copy_block(void *d,const void *s) { /* block bytes are a multiple of
  for(uint32_t k=0;k<LAZ8_BLOCK_BYTES/8u;k++)o[k]=i[k];
 }
 
+__attribute__((minsize))
 void live_audio_z8_init(struct live_audio_z8 *z,uint32_t adc_volume) {
  uint8_t *p=(uint8_t *)z;for(size_t i=0;i<sizeof(*z);i++)p[i]=0;
  z->native=(struct laz8_native){native_post,native_codec_read,native_codec_write,native_sleep,
@@ -44,7 +45,7 @@ void live_audio_z8_init(struct live_audio_z8 *z,uint32_t adc_volume) {
 
 /* One allocation holds the live_audio ring and the callback staging slots: the
  * native allocator may round each request to a whole class unit (~11 MiB). */
-static int z8_allocate(void *opaque,uint32_t bytes,void **d,uint8_t **cpu,uint32_t *actual) {
+static __attribute__((minsize)) int z8_allocate(void *opaque,uint32_t bytes,void **d,uint8_t **cpu,uint32_t *actual) {
  struct live_audio_z8 *z=opaque;
  if(bytes>UINT32_MAX-LAZ8_STAGE_BYTES)return -1;
  if(z->native.allocate(0,bytes+LAZ8_STAGE_BYTES,d,cpu,actual))return -1;
@@ -53,17 +54,17 @@ static int z8_allocate(void *opaque,uint32_t bytes,void **d,uint8_t **cpu,uint32
  if(z->stage+LAZ8_STAGE_BYTES>*cpu+*actual)return -1;
  *actual=bytes;return 0;
 }
-static void z8_release(void *opaque,void *d) {
+static __attribute__((minsize)) void z8_release(void *opaque,void *d) {
  struct live_audio_z8 *z=opaque;
  z->stage=0;z->native.release(0,d);
 }
 
-static void send(struct live_audio_z8 *z,unsigned i,uint32_t id,void *payload) {
+static __attribute__((minsize)) void send(struct live_audio_z8 *z,unsigned i,uint32_t id,void *payload) {
  struct laz8_msg *m=&z->msg[i];
  uint8_t *p=(uint8_t *)m;for(size_t k=0;k<sizeof(*m);k++)p[k]=0;
  m->id=id;m->payload=payload;
 }
-static void restore_codec(struct live_audio_z8 *z) {
+static __attribute__((minsize)) void restore_codec(struct live_audio_z8 *z) {
  if(!z->unmuted)return;
  for(unsigned c=0;c<2u;c++) {
   uint32_t v=z->saved_valid?(uint32_t)z->saved[c]|0x100u:0x100u; /* photo default: mute */
@@ -79,7 +80,7 @@ static __attribute__((noinline)) void start_complete(uint32_t event,void *contex
  if(z && event==MSG_BASE+5u)STORE(&z->go[7],1u);
 }
 
-static int z8_start(void *opaque) {
+static __attribute__((minsize)) int z8_start(void *opaque) {
  struct live_audio_z8 *z=opaque;
  if(z->phase!=LAZ8_IDLE || !z->stage)return -1;
  /* 1 = idle. Movie standby (5) or a running SoundTest owns the driver. */
@@ -98,7 +99,8 @@ static int z8_start(void *opaque) {
  z->ring.ring=ring;z->ring.callback=(uint64_t)(uintptr_t)live_audio_z8_block;z->ring.tail=0;
  z->ring.result=0;z->stop_posted=0;STORE(&z->stop_ack,0);z->stop_t=0;
  STORE(&z->head,0);STORE(&z->tail,0);STORE(&z->overrun,0);
- z->frames=0;z->anchor_us=0;z->unmuted=0;z->saved_valid=0;z->resume_bridge=0;
+ z->frames=0;z->anchor_us=0;z->unmuted=0;z->saved_valid=0;
+ __atomic_fetch_add(&z->resume_bridge,1u,__ATOMIC_ACQ_REL); /* monotonic audio_epoch */
  STORE(&z->closed,0);z->phase=LAZ8_STARTING;
  static const uint32_t order[6]={3u,10u,0u,1u,8u,5u}; /* 104,10b,101,102,109,106 */
  void *payload[6]={z->format,z->channels,z->route,z->mode,&z->ring,z->go};
@@ -119,7 +121,7 @@ static void stop_complete(uint32_t event,void *context) {
  struct live_audio_z8 *z=context;
  if(z && event==MSG_BASE+7u)STORE(&z->stop_ack,1u);
 }
-static int z8_stop(void *opaque) {
+static __attribute__((minsize)) int z8_stop(void *opaque) {
  struct live_audio_z8 *z=opaque;
  /* Closing admission and counting entered callbacks share one atomic word;
   * a callback that entered before this store must finish before release. */
@@ -149,6 +151,7 @@ static int z8_stop(void *opaque) {
  }
  if(LOAD(&z->closed)&~CALLBACK_CLOSED)return LAUDIO_BUSY;
  restore_codec(z);
+ __atomic_fetch_add(&z->resume_bridge,1u,__ATOMIC_ACQ_REL);
  z->phase=LAZ8_IDLE;z->stop_posted=0;return 0;
 }
 
@@ -173,7 +176,7 @@ void live_audio_z8_block(const void *pcm,uint32_t bytes) {
  done:__atomic_fetch_sub(&z->closed,1u,__ATOMIC_RELEASE);
 }
 
-__attribute__((noinline))
+__attribute__((noinline,minsize))
 int live_audio_z8_poll(struct live_audio *a,struct live_audio_z8 *z) {
  if(z->phase!=LAZ8_RUNNING)return LAUDIO_OK;
  uint32_t h=LOAD(&z->head),t=LOAD(&z->tail);
@@ -195,6 +198,7 @@ int live_audio_z8_poll(struct live_audio *a,struct live_audio_z8 *z) {
  if(LOAD(&z->overrun)) {
   /* Lost blocks: drop what is staged and re-anchor; push reports the gap. */
   STORE(&z->tail,h);STORE(&z->overrun,0);z->frames=0;z->anchor_us=z->native.clock_us();
+  __atomic_fetch_add(&z->resume_bridge,1u,__ATOMIC_ACQ_REL);
   if(!a->frozen)live_audio_thaw(a);
   return LAUDIO_GAP;
  }
@@ -211,7 +215,10 @@ int live_audio_z8_poll(struct live_audio *a,struct live_audio_z8 *z) {
    +(z->frames%LIVE_AUDIO_RATE)*1000000u/LIVE_AUDIO_RATE;
   const uint8_t *pcm=z->stage+slot*LAZ8_BLOCK_BYTES;
   int r=live_audio_push(a,pcm,LAZ8_BLOCK_FRAMES,LAUDIO_S16LE,first);
-  if(r==LAUDIO_GAP)r=live_audio_push(a,pcm,LAZ8_BLOCK_FRAMES,LAUDIO_S16LE,first);
+  if(r==LAUDIO_GAP){
+   __atomic_fetch_add(&z->resume_bridge,1u,__ATOMIC_ACQ_REL);
+   r=live_audio_push(a,pcm,LAZ8_BLOCK_FRAMES,LAUDIO_S16LE,first);
+  }
   if(r==LAUDIO_STATE)r=LAUDIO_OK; /* frozen: keep draining, keep the clock */
   if(r && result==LAUDIO_OK)result=r;
   z->frames+=LAZ8_BLOCK_FRAMES;z->blocks++;

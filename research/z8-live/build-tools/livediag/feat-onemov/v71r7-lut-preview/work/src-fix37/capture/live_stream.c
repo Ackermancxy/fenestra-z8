@@ -108,11 +108,14 @@ typedef uint32_t __attribute__((may_alias)) la_u32a;
 static struct live_flip_obs host_flip_obs_default;
 static struct live_flip_obs *host_flip_obs_ptr = 0;
 static live_host_observe_fn host_observer_cb = 0;
+static struct live_cont_state *host_cont_ptr = 0;
 void live_host_bind_flip_obs(struct live_flip_obs *obs) { host_flip_obs_ptr = obs; }
 struct live_flip_obs *live_host_get_flip_obs(void) {
  return host_flip_obs_ptr ? host_flip_obs_ptr : &host_flip_obs_default;
 }
 void live_host_set_observer(live_host_observe_fn fn) { host_observer_cb = fn; }
+void live_host_bind_cont(struct live_cont_state *cs) { host_cont_ptr = cs; }
+struct live_cont_state *live_host_get_cont(void) { return host_cont_ptr; }
 #endif
 
 static struct live_flip_obs *stream_flip_obs(struct live_stream *s) {
@@ -124,8 +127,30 @@ static struct live_flip_obs *stream_flip_obs(struct live_stream *s) {
 #endif
 }
 
-static uintptr_t align16(uintptr_t a){return (a+15)&~(uintptr_t)15;}
+static struct live_cont_state *stream_cont_raw(const struct live_stream *s) {
+#ifdef LIVE_HOST_TEST
+ (void)s;
+ return live_host_get_cont();
+#else
+ return la_stream_cont((struct live_stream *)s);
+#endif
+}
 
+static __attribute__((noinline,minsize)) struct live_cont_state *stream_cont(const struct live_stream *s) {
+ struct live_cont_state *cs=stream_cont_raw(s);
+ return live_cont_enabled(cs)?cs:0;
+}
+
+static __attribute__((noinline,minsize)) unsigned preview_slots(const struct live_stream *s) {
+ const struct live_cont_state *rcs=stream_cont_raw(s);
+ if(!rcs)return LIVE_PREVIEW_RING_SLOTS;
+ return LOAD(&rcs->active_tier)==LIVE_CONT_TIER_3_LEG?1u:LIVE_CONT_PREVIEW_ROLL;
+}
+
+static uintptr_t align16(uintptr_t a){return (a+15)&~(uintptr_t)15;}
+static uintptr_t align64(uintptr_t a){return (a+63)&~(uintptr_t)63;}
+
+__attribute__((minsize))
 void live_stream_init(struct live_stream *s) {
  memset(s,0,sizeof(*s));s->fr_magic=0x31524646u;s->fr_rows=16;s->fr_drop=1;s->dcim_copy=0 /* v37: one MOV per shot */;s->bitrate=16000000u;s->idr_interval_us=LIVE_IDR_US;
  /* V70: tick-driven argmin |flip_us - tick| sampler removes sample_us=28000u gate. */
@@ -191,7 +216,7 @@ int live_stream_convert(uint8_t *dst,const struct la_source *s) {return convert_
 
 /* v63+: target 1280x852 for 3:2 Live View (1024x682, 1024x680, 1280x852); fit other
  * aspect ratios proportionally inside 1280x852 so LCD<->EVF switches never reset. */
-static void live_fit(unsigned w,unsigned h,unsigned *fw,unsigned *fh){
+static __attribute__((noinline,minsize)) void live_fit(unsigned w,unsigned h,unsigned *fw,unsigned *fh){
  if(!w||!h){*fw=0;*fh=0;return;}
  uint64_t lhs=(uint64_t)h*3u,rhs=(uint64_t)w*2u;
  uint64_t diff=lhs>rhs?lhs-rhs:rhs-lhs;
@@ -725,10 +750,11 @@ static LIVE_V70_SEC int v70_should_stride_wait(
  return 1;
 }
 
-/* Pick the safe untorn flip_ring entry minimizing |h.flip_us - tick|. */
-static LIVE_V70_SEC struct live_flip_entry *v70_pick_candidate(
+/* Pick safe untorn flip_ring entry minimizing |h.flip_us - tick| (cap_future=1 for normal
+ * CFR sampler; cap_future=0 for Mode-2 decoupled CPU2 feeder fallback). */
+static LIVE_V70_SEC struct live_flip_entry *v70_pick_flip(
  const struct live_stream *s,struct live_flip_obs *obs,
- uint64_t tick,uint32_t cur_epoch,uint64_t now) {
+ uint64_t tick,uint32_t cur_epoch,uint64_t now,int cap_future) {
  if(!obs || !obs->ring_count)return 0;
  if(v70_should_stride_wait(s,obs,tick,cur_epoch,now))return 0;
  uint32_t nb=s->diag.nbufs;
@@ -744,9 +770,7 @@ static LIVE_V70_SEC struct live_flip_entry *v70_pick_candidate(
   if(s->tune.picker>=2u && obs->last_s4 && h->y==obs->last_s4)continue;
   if(obs->flip_seq_head<h->flip_seq || (obs->flip_seq_head-h->flip_seq)>=safe_age)continue;
   if(s->tune.stale_us && now>h->flip_us && now-h->flip_us>s->tune.stale_us)continue;
-  /* V71: once CFR is running (cfr_have!=0), never steal a future flip (> half a 30fps frame
-   * after tick) that belongs to tick+1; on startup (cfr_have==0) no prior frame exists to repeat. */
-  if(s->cfr_have && h->flip_us>tick && h->flip_us-tick>16667u)continue;
+  if(cap_future && s->cfr_have && h->flip_us>tick && h->flip_us-tick>16667u)continue;
   uint64_t dist=(h->flip_us>=tick)?(h->flip_us-tick):(tick-h->flip_us);
   if(!best || dist<best_dist || (dist==best_dist && h->flip_seq>best->flip_seq)){
    best=h;best_dist=dist;
@@ -754,35 +778,15 @@ static LIVE_V70_SEC struct live_flip_entry *v70_pick_candidate(
  }
  return best;
 }
-
-/* V71.3 Mode-2 decoupled CPU2 feeder fallback: pick the safe untorn flip
- * (age < safe_age, ignoring flip_us > tick + 16667u) minimizing |h.flip_us - tick|
- * (closest-to-tick, tie-break newer flip_seq) so CPU2 never starves across a lag/grace
- * tick without jumping to max flip_seq and causing big-step/small-step sawtooth! */
-static LIVE_V70_SEC struct live_flip_entry *v70_pick_newest_safe(
+static inline struct live_flip_entry *v70_pick_candidate(
  const struct live_stream *s,struct live_flip_obs *obs,
  uint64_t tick,uint32_t cur_epoch,uint64_t now) {
- if(!obs || !obs->ring_count)return 0;
- if(v70_should_stride_wait(s,obs,tick,cur_epoch,now))return 0;
- uint32_t nb=s->diag.nbufs;
- uint32_t eff_nb=nb<2u?2u:(nb>LIVE_FLIP_RING_CAP?LIVE_FLIP_RING_CAP:nb);
- uint32_t safe_age=(eff_nb>=3u)?(eff_nb-2u):1u;
- struct live_flip_entry *best=0;
- uint64_t best_dist=UINT64_MAX;
- for(unsigned i=0;i<obs->ring_count;i++){
-  struct live_flip_entry *h=&obs->ring[i];
-  if(!h->y || !h->uv || (h->flags&LIVE_FLIP_FLAG_CONSUMED))continue;
-  if(h->flip_seq<=obs->last_kept_flip_seq)continue;
-  if(h->lease_epoch!=cur_epoch)continue;
-  if(s->tune.picker>=2u && obs->last_s4 && h->y==obs->last_s4)continue;
-  if(obs->flip_seq_head<h->flip_seq || (obs->flip_seq_head-h->flip_seq)>=safe_age)continue;
-  if(s->tune.stale_us && now>h->flip_us && now-h->flip_us>s->tune.stale_us)continue;
-  uint64_t dist=(h->flip_us>=tick)?(h->flip_us-tick):(tick-h->flip_us);
-  if(!best || dist<best_dist || (dist==best_dist && h->flip_seq>best->flip_seq)){
-   best=h;best_dist=dist;
-  }
- }
- return best;
+ return v70_pick_flip(s,obs,tick,cur_epoch,now,1);
+}
+static inline struct live_flip_entry *v70_pick_newest_safe(
+ const struct live_stream *s,struct live_flip_obs *obs,
+ uint64_t tick,uint32_t cur_epoch,uint64_t now) {
+ return v70_pick_flip(s,obs,tick,cur_epoch,now,0);
 }
 
 static LIVE_V70_SEC const struct live_flip_entry *v70_peek_first_flip(
@@ -801,15 +805,56 @@ static LIVE_V70_SEC const struct live_flip_entry *v70_peek_first_flip(
  return best;
 }
 
-/* ===================== V70 Async Wave5 Harvest & Flush Helpers ===================== */
-static LIVE_V70_SEC int v70_push_au(struct la_capture *c,struct live_stream *s,
+static __attribute__((noinline,minsize)) void log_ev(struct live_stream *s,uint64_t t,uint32_t type,uint32_t a,uint64_t b) {
+ live_log(s,t,type,a,b);
+}
+static __attribute__((noinline,minsize)) void rec_enc_dt(struct live_stream *s,uint64_t dt) {
+ s->encode_last_us=dt;s->encode_total_us+=dt;
+ if(dt>s->encode_max_us)s->encode_max_us=dt;
+ if(s->encoded)s->encode_avg_us=s->encode_total_us/s->encoded;
+}
+static __attribute__((noinline,minsize)) void rec_conv_dt(
+ struct la_capture *c,struct live_stream *s,struct live_fr *fr,uint64_t seq_before,uint64_t dt) {
+ struct live_diag *D=&s->diag;
+ D->last_convert_us=dt;if(dt>D->max_convert_us)D->max_convert_us=dt;
+ D->sum_convert_us+=dt;D->n_convert++;
+ uint64_t after=LOAD(&c->irq_seq);
+ D->last_frames_during_copy=(after>seq_before)?(after-seq_before)/2u:0u;
+ if(D->last_frames_during_copy>D->max_frames_during_copy)D->max_frames_during_copy=D->last_frames_during_copy;
+ fr->after=after;fr->conv_us=(uint32_t)dt;
+}
+static __attribute__((noinline,minsize)) void rec_enc_fail(
+ struct la_capture *c,struct live_stream *s,uint64_t now,uint32_t code) {
+ s->diag.enc_error++;log_ev(s,now,EV_ENC_ERR,code,0);
+ s->error=code;STORE(&c->phase,LA_FAILED);
+}
+static __attribute__((noinline,minsize)) void rec_drop(struct la_capture *c,struct live_stream *s,uint64_t *cnt) {
+ (*cnt)++;c->dropped++;s->copy_dropped++;
+}
+/* ===================== V70/V71.7-r13 Async Wave5 Harvest & Flush Helpers ===================== */
+/* Kept in default .text (not LIVE_V70_SEC) to preserve .filmsim headroom. */
+static LIVE_V70_SEC __attribute__((minsize)) int v70_push_au(struct la_capture *c,struct live_stream *s,
  uint64_t pts,const uint8_t *au,size_t n,unsigned idr,uint64_t now) {
- if(!au || !n || n>UINT32_MAX || au_ring_push(&s->ring,au,n,pts,idr)){
-  s->error=LA_OVERFLOW;STORE(&c->phase,LA_FAILED);return -1;
+ struct live_cont_state *cs=stream_cont(s);
+ if(cs) {
+  int prc=(!au||!n||n>UINT32_MAX)?-1:cont_ring_push(&cs->ring,au,(uint32_t)n,pts,idr);
+  if(prc==-2) {
+   /* Ring pinned by slow mux_worker: drop incoming AU cleanly, force IDR next tick. */
+   s->backlog_dropped++;c->dropped++;cs->pin_drops++;
+   s->last_idr_us=UINT64_C(0xFFFFFFFF00000000);
+   return 0;
+  }
+  if(prc<0){s->error=LA_OVERFLOW;STORE(&c->phase,LA_FAILED);return -1;}
+  s->ring.count=cs->ring.count;s->ring.used=cs->ring.used_bytes;
+  s->ring_fill=cs->ring.used_bytes;c->count=cs->ring.count;
+ } else {
+  if(!au || !n || n>UINT32_MAX || au_ring_push(&s->ring,au,(uint32_t)n,pts,idr)){
+   s->error=LA_OVERFLOW;STORE(&c->phase,LA_FAILED);return -1;
+  }
+  s->ring_fill=s->ring.used;c->count=s->ring.count;
  }
  s->encoded++;s->last_pts=pts;if(!s->first_pts)s->first_pts=pts;
- s->ring_fill=s->ring.used;if(s->ring_fill>s->ring_peak)s->ring_peak=s->ring_fill;
- c->count=s->ring.count;
+ if(s->ring_fill>s->ring_peak)s->ring_peak=s->ring_fill;
  if(pts>s->first_pts && s->cfr_index>1u)
   s->effective_fps_milli=(s->cfr_index-1u)*UINT64_C(1000000000)/(pts-s->first_pts);
  s->low_fps=(now>pts+100000u);
@@ -832,7 +877,7 @@ static LIVE_V70_SEC int v70_harvest_au(struct la_capture *c,struct live_stream *
   return LIVE_ENCODER_BUSY;
  }
  if(rc<0){
-  s->diag.enc_error++;live_log(s,now,EV_ENC_ERR,(uint32_t)-rc,0);
+  s->diag.enc_error++;log_ev(s,now,EV_ENC_ERR,(uint32_t)-rc,0);
   s->error=(uint32_t)-rc;STORE(&c->phase,LA_FAILED);
   return rc;
  }
@@ -859,7 +904,7 @@ static LIVE_V70_SEC int v70_flush_encoder(struct la_capture *c,struct live_strea
  if(rc<0 && rc!=LIVE_ENCODER_BUSY){
   s->diag.enc_error++;
   if(push_to_ring){
-   live_log(s,now,EV_ENC_ERR,(uint32_t)-rc,0);
+   log_ev(s,now,EV_ENC_ERR,(uint32_t)-rc,0);
    s->error=(uint32_t)-rc;STORE(&c->phase,LA_FAILED);
   }
   return rc;
@@ -867,7 +912,7 @@ static LIVE_V70_SEC int v70_flush_encoder(struct la_capture *c,struct live_strea
  return 0;
 }
 
-static void picker_reset(struct la_capture *c,struct live_stream *s,struct live_flip_obs *obs){
+static __attribute__((noinline,minsize)) void picker_reset(struct la_capture *c,struct live_stream *s,struct live_flip_obs *obs){
  s->diag.nbufs=0;s->trans_n=0;s->last_y=0;s->last_gen=0;s->last_kept_y=0;s->log_pad=0;s->preview_pad=0;
  if(obs){
   live_flip_obs_reset(obs);
@@ -878,59 +923,186 @@ static void picker_reset(struct la_capture *c,struct live_stream *s,struct live_
  }
 }
 
-static void cfr_reset(struct la_capture *c,struct live_stream *s,struct live_flip_obs *obs){
+__attribute__((noinline,minsize))
+int live_au_ring_earliest_idr(const struct au_ring *r,uint64_t max_pts,unsigned *idx_out) {
+ for(unsigned i=0u;i<r->count;i++) {
+  const struct au_entry *e=&r->entries[(r->head+i)%AU_RING_SLOTS];
+  if(e->pts>max_pts)break;
+  if(e->idr){*idx_out=i;return 0;}
+ }
+ return -1;
+}
+
+__attribute__((noinline,minsize))
+uint32_t live_cont_count_state(const struct live_cont_state *cs,uint32_t target) {
+ uint32_t n=0u;
+ if(!cs)return 0u;
+ for(unsigned i=0u;i<LIVE_CONT_MAX_JOBS;i++) {
+  uint32_t st=LOAD(&cs->jobs[i].state);
+  if(target?(st==target):(st!=LIVE_JOB_FREE))n++;
+ }
+ return n;
+}
+
+__attribute__((noinline,minsize))
+int live_cont_has_work(const struct live_cont_state *cs) {
+ if(!cs)return 0;
+ if((LOAD(&cs->press_head)^LOAD(&cs->press_tail))|LOAD(&cs->mux_active))return 1;
+ return live_cont_active_jobs(cs)!=0u;
+}
+
+__attribute__((noinline,minsize))
+int live_cont_enabled(const struct live_cont_state *cs) {
+ if(!cs)return 0;
+ uint32_t tier=LOAD(&cs->active_tier);
+ if(tier==LIVE_CONT_TIER_3_LEG)return 0;
+ if(LOAD(&cs->runtime_mode)==0u)return 1;
+ return (tier-1u)<=1u && live_cont_has_work(cs);
+}
+
+__attribute__((noinline,minsize))
+int live_cont_can_accept(const struct live_cont_state *cs) {
+ if(!cs || LOAD(&cs->runtime_mode)!=0u || (LOAD(&cs->active_tier)-1u)>1u ||
+    LOAD(&cs->power_abort) || !LOAD(&cs->ring_warm))return 0;
+ uint32_t head=LOAD(&cs->press_head),tail=LOAD(&cs->press_tail);
+ uint32_t pend=tail-head;
+ uint32_t active=live_cont_active_jobs(cs);
+ return pend<LIVE_CONT_MAX_JOBS && active+pend<LIVE_CONT_MAX_JOBS &&
+        LOAD(&cs->ring_headroom_bytes)>=LIVE_CONT_MIN_HEADROOM &&
+        LOAD(&cs->ring_slot_headroom)>=60u;
+}
+
+__attribute__((noinline,minsize))
+void live_cont_init(struct live_cont_state *cs) {
+ if(!cs)return;
+ memset(cs,0,sizeof(*cs));
+ cs->magic=LIVE_CONT_MAGIC;
+ cont_ring_init(&cs->ring,0,0);
+}
+
+__attribute__((noinline,minsize))
+int live_cont_press_push(struct live_cont_state *cs,uint64_t now,uint32_t ticket_floor,uint32_t cancel_epoch) {
+ if(!now || !live_cont_can_accept(cs))return 0;
+ uint32_t unlocked=0u;
+ if(!__atomic_compare_exchange_n(&cs->press_lock,&unlocked,1u,0,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE))
+  return 0;
+ int ok=0;
+ uint64_t prev=cs->last_press_us;
+ if((!prev || now<prev || now-prev>=LIVE_CONT_DEBOUNCE_US) && live_cont_can_accept(cs)) {
+  uint32_t tail=LOAD(&cs->press_tail);
+  cs->press_q[tail%LIVE_CONT_MAX_JOBS]=(struct live_press_req){now,ticket_floor,cancel_epoch};
+  cs->last_press_us=now;
+  STORE(&cs->press_tail,tail+1u);
+  ok=1;
+ }
+ STORE(&cs->press_lock,0u);
+ return ok;
+}
+
+__attribute__((noinline,minsize))
+int live_cont_abort_pending(struct live_cont_state *cs) {
+ if(!cs)return 0;
+ int aborted=0;
+ uint32_t tail=LOAD(&cs->press_tail),head=LOAD(&cs->press_head);
+ if(head!=tail){STORE(&cs->press_head,tail);aborted=1;}
+ for(unsigned i=0u;i<LIVE_CONT_MAX_JOBS;i++) {
+  uint32_t st=LIVE_JOB_READY_TO_MUX;
+  if(__atomic_compare_exchange_n(&cs->jobs[i].state,&st,LIVE_JOB_FREE,0,__ATOMIC_ACQ_REL,__ATOMIC_RELAXED)) {
+   aborted=1;continue;
+  }
+  st=LIVE_JOB_POST_ROLL;
+  if(__atomic_compare_exchange_n(&cs->jobs[i].state,&st,LIVE_JOB_ABORTED,0,__ATOMIC_ACQ_REL,__ATOMIC_RELAXED))
+   aborted=1;
+ }
+ return aborted;
+}
+
+static __attribute__((noinline,minsize)) void cfr_reset(struct la_capture *c,struct live_stream *s,struct live_flip_obs *obs){
+ struct live_cont_state *cs=stream_cont(s);
  (void)v70_flush_encoder(c,s,obs,0,0);
  s->cfr_pad++; /* Also invalidates temporal source observations on release/resume. */
  s->cfr_have=0;s->cfr_epoch=0;s->cfr_index=0;s->cfr_source_us=0;
  s->last_pts=0;s->first_pts=0;
- /* V71.3 Track A: if encoder is already warm, request an immediate HEVC IDR
-  * on the first frame after cfr_reset() so post-shot / PB-resume readiness
-  * does not stall up to 14 P-frames (~467 ms) waiting for the next periodic GOP. */
  s->last_idr_us=s->encoded?0xFFFFFFFF00000000ULL:0u;
  picker_reset(c,s,obs);
  if(obs){obs->fs_last_encoded_gen=0u;obs->fs_last_mode=0u;obs->fs_pad=0u;}
  s->preview_head=0;s->preview_count=0;s->preview_last=0;
- au_ring_init(&s->ring,s->ring.data,s->ring.capacity);
+ if(cs) {
+  if(!live_cont_active_jobs(cs) && !LOAD(&cs->mux_active)) {
+   cont_ring_init(&cs->ring,cs->ring.data,cs->ring.capacity);
+   s->ring.count=0;s->ring.used=0;
+   STORE(&cs->ring_warm,0u);
+  }
+ } else {
+  au_ring_init(&s->ring,s->ring.data,s->ring.capacity);
+ }
 }
 
-static void release(struct la_capture *c,struct live_stream *s,struct live_flip_obs *obs) {
+static __attribute__((noinline,minsize)) void release(struct la_capture *c,struct live_stream *s,struct live_flip_obs *obs) {
+ struct live_cont_state *raw_cs=stream_cont_raw(s);
  (void)v70_flush_encoder(c,s,obs,0,0);
+ if(raw_cs) {
+  live_cont_abort_pending(raw_cs);
+  for(unsigned i=0u;i<LIVE_CONT_MAX_JOBS;i++)
+   if(LOAD(&raw_cs->jobs[i].state)!=LIVE_JOB_MUXING)STORE(&raw_cs->jobs[i].state,LIVE_JOB_FREE);
+  raw_cs->mux_io=0;raw_cs->job_previews=0;raw_cs->ncdt_buf=0;raw_cs->ncdt_job_seq=0;raw_cs->ncdt_len=0;
+  STORE(&raw_cs->ring_warm,0u);STORE(&raw_cs->ring_headroom_bytes,0u);STORE(&raw_cs->ring_slot_headroom,0u);
+  STORE(&raw_cs->active_tier,0u);
+  cont_ring_init(&raw_cs->ring,0,0);raw_cs->alloc_generation++;
+ }
+ if(!s->fr_desc){s->fr=0;s->fr_head=0;}
  if(s->cache_base){la_dc_civac(s->cache_base,s->cache_size);s->cache_base=0;s->cache_size=0;}
  if(c->descriptor)c->ops.release(c->ops.context,c->descriptor);
  c->descriptor=0;c->pixels=0;c->actual_bytes=0;c->count=0;c->stream_start=0;
  cfr_reset(c,s,obs);s->cfr_spare=0;
  s->i420=0;s->work=0;s->frozen_bytes=0;s->preview=0;s->preview_scratch=0;s->preview_head=0;s->preview_count=0;s->preview_last=0;s->last_pts=0;s->last_idr_us=0;
- au_ring_init(&s->ring,0,0);STORE(&c->press_mailbox,0);STORE(&s->job,0);STORE(&c->phase,LA_OFF);
+ au_ring_init(&s->ring,0,0);STORE(&c->phase,LA_OFF);STORE(&c->press_mailbox,0);STORE(&s->job,0);
 }
 
-/* Worker only, after the stream and mux stopped. Diagnostic history is also a
- * photo-pool allocation; it must not pin that pool for a stock playback owner. */
+__attribute__((minsize))
 void live_stream_release_aux(struct la_capture *c,struct live_stream *s) {
  if(c->descriptor || LOAD(&s->job))return;
  void *d=s->fr_desc;s->fr_desc=0;s->fr=0;s->fr_head=0;
  if(d)c->ops.release(c->ops.context,d);
 }
 
-/* V71.3 Defect 3A: Atomically abort a pre-mux pending clip (job==2 -> 4) so
- * stock handoff (crumb_pad==2) releases capture.descriptor immediately without
- * racing mux_worker's CAS(2 -> 3). Returns 1 if cancelled, 0 if job was not 2. */
+__attribute__((minsize))
 int live_stream_abort_pending_job(struct live_stream *s) {
  if(!s)return 0;
+ struct live_cont_state *cs=stream_cont(s);
+ if(cs)return live_cont_abort_pending(cs);
  uint32_t expected=2u;
  return __atomic_compare_exchange_n(&s->job,&expected,4u,0,__ATOMIC_ACQ_REL,__ATOMIC_RELAXED);
 }
 
-static int allocate(struct la_capture *c,struct live_stream *s,struct live_flip_obs *obs,unsigned w,unsigned h) {
- if(!s->fr && !s->fr_desc){void *d=0;uint8_t *px=0;uint32_t got=0;
-  if(c->ops.allocate(c->ops.context,LIVE_FR*(uint32_t)sizeof(struct live_fr)+64u,&d,&px,&got) && d && px &&
-     got>=LIVE_FR*sizeof(struct live_fr)+64u){s->fr_desc=d;s->fr=(struct live_fr *)(((uintptr_t)px+63)&~(uintptr_t)63);
-   memset(s->fr,0,LIVE_FR*sizeof(struct live_fr));s->fr_head=0;}
-  else{s->fr_alloc_fail++;if(d)c->ops.release(c->ops.context,d);}}
+static __attribute__((noinline,minsize)) int allocate(struct la_capture *c,struct live_stream *s,struct live_flip_obs *obs,unsigned w,unsigned h) {
+ struct live_cont_state *raw_cs=stream_cont_raw(s);
  size_t p,t;if(live_encoder_sizes(w,h,&p,&t))return 0;
- size_t bytes=2*LIVE_BITSTREAM_BYTES+(size_t)w*h*3+p+t+sizeof(*s->work)+(LIVE_PREVIEW_RING_SLOTS+1u)*(size_t)LIVE_PREVIEW_FRAME+512u+160;
- if(bytes>UINT32_MAX)return 0;s->allocation_requested=bytes;
- if(!c->ops.allocate(c->ops.context,bytes,&c->descriptor,&c->pixels,&c->actual_bytes))return 0;
- if(!c->descriptor||!c->pixels||c->actual_bytes<bytes){release(c,s,obs);return 0;}
+ size_t fr_bytes=(size_t)LIVE_FR*sizeof(struct live_fr);
+ size_t base_c=(size_t)w*h*3u+p+t+sizeof(*s->work)+fr_bytes;
+ size_t base_m2a=base_c+LIVE_CONT_MUX_IO_BYTES+LIVE_CONT_NCDT_CACHE
+  +(LIVE_CONT_PREVIEW_ROLL+LIVE_CONT_MAX_JOBS+1u)*(size_t)LIVE_PREVIEW_FRAME+1024u;
+ int m2a=(raw_cs && LOAD(&raw_cs->runtime_mode)==0u);
+ unsigned pslots=raw_cs?LIVE_CONT_PREVIEW_ROLL:LIVE_PREVIEW_RING_SLOTS,i=0u,n=m2a?3u:(raw_cs?2u:1u);
+ size_t leg2g=2u*LIVE_TIER3_BITSTREAM_BYTES+base_c+2u*(size_t)LIVE_PREVIEW_FRAME+512u+256u;
+ size_t cand[3];
+ if(m2a){cand[0]=LIVE_CONT_RING_BYTES+base_m2a;cand[1]=LIVE_CONT_RING_TIER2_BYTES+base_m2a;cand[2]=leg2g;}
+ else{cand[0]=2u*LIVE_BITSTREAM_BYTES+base_c+(pslots+1u)*(size_t)LIVE_PREVIEW_FRAME+512u+256u;cand[1]=leg2g;cand[2]=0u;}
+ for(;i<n;i++) {
+  size_t bytes=cand[i];
+  if(bytes>UINT32_MAX)continue;
+  s->allocation_requested=(uint32_t)bytes;
+  c->descriptor=0;c->pixels=0;c->actual_bytes=0;
+  if(c->ops.allocate(c->ops.context,(uint32_t)bytes,&c->descriptor,&c->pixels,&c->actual_bytes) &&
+     c->descriptor && c->pixels && c->actual_bytes>=bytes)break;
+  if(c->descriptor)c->ops.release(c->ops.context,c->descriptor);
+  c->descriptor=0;c->pixels=0;c->actual_bytes=0;
+ }
+ if(i>=n)return 0;
+ uint32_t ring_bytes=(m2a && i<2u)?(i==0u?LIVE_CONT_RING_BYTES:LIVE_CONT_RING_TIER2_BYTES):0u;
+ int is_t3=(!ring_bytes && (m2a || i==1u));
+ uint32_t bs_bytes=is_t3?LIVE_TIER3_BITSTREAM_BYTES:LIVE_BITSTREAM_BYTES;
+ if(is_t3)pslots=1u;
  if(s->tune.cached_work && !(((uintptr_t)c->pixels|c->actual_bytes)&63)){
   uintptr_t a=la_alias((uintptr_t)c->pixels,c->actual_bytes);
   if(a){la_dc_civac(a,c->actual_bytes);c->pixels=(uint8_t *)a;s->cache_base=a;s->cache_size=c->actual_bytes;s->cached_work_ok++;}
@@ -940,12 +1112,46 @@ static int allocate(struct la_capture *c,struct live_stream *s,struct live_flip_
  s->cfr_spare=(void *)a;a=align16(a+(size_t)w*h*3/2);
  void *pm=(void *)a;a=align16(a+p);void *tm=(void *)a;a=align16(a+t);
  s->work=(void *)a;a=align16(a+sizeof(*s->work));
- au_ring_init(&s->ring,(void *)a,LIVE_BITSTREAM_BYTES);a+=LIVE_BITSTREAM_BYTES;s->frozen_bytes=(void *)a;
- a=align16(a+LIVE_BITSTREAM_BYTES);s->preview=(void *)a;a=align16(a+LIVE_PREVIEW_RING_SLOTS*(size_t)LIVE_PREVIEW_FRAME);s->preview_scratch=(void *)a;
+ a=align64(a);s->fr=(struct live_fr *)a;s->fr_desc=0;memset(s->fr,0,fr_bytes);s->fr_head=0;a+=fr_bytes;
+ if(ring_bytes) {
+  a=align64(a);raw_cs->mux_io=(uint8_t *)a;a+=LIVE_CONT_MUX_IO_BYTES;
+  a=align64(a);raw_cs->ncdt_buf=(uint8_t *)a;raw_cs->ncdt_job_seq=0;raw_cs->ncdt_len=0;a+=LIVE_CONT_NCDT_CACHE;
+  a=align64(a);cont_ring_init(&raw_cs->ring,(uint8_t *)a,ring_bytes);a+=ring_bytes;
+  au_ring_init(&s->ring,0,0);s->frozen_bytes=0;
+  a=align16(a);s->preview=(uint8_t *)a;a=align16(a+LIVE_CONT_PREVIEW_ROLL*(size_t)LIVE_PREVIEW_FRAME);
+  raw_cs->job_previews=(uint8_t *)a;a=align16(a+LIVE_CONT_MAX_JOBS*(size_t)LIVE_PREVIEW_FRAME);
+  s->preview_scratch=(uint8_t *)a;
+  STORE(&raw_cs->ring_headroom_bytes,ring_bytes);
+  STORE(&raw_cs->ring_slot_headroom,LIVE_CONT_AU_SLOTS);
+ } else {
+  au_ring_init(&s->ring,(void *)a,bs_bytes);a+=bs_bytes;s->frozen_bytes=(void *)a;
+  a=align16(a+bs_bytes);s->preview=(void *)a;a=align16(a+pslots*(size_t)LIVE_PREVIEW_FRAME);s->preview_scratch=(void *)a;
+ }
+ if(raw_cs)STORE(&raw_cs->active_tier,ring_bytes?(i+1u):(is_t3?LIVE_CONT_TIER_3_LEG:0u));
  memset((void *)align16((uintptr_t)s->preview_scratch+LIVE_PREVIEW_FRAME),0,LV_ALIAS_SLOTS*sizeof(struct lv_alias_slot));
  s->preview_head=0;s->preview_count=0;s->preview_last=0;
  s->width=w;s->height=h;s->first_pts=0;s->last_pts=0;
  if(live_encoder_init(&s->encoder,pm,tm,w,h)){release(c,s,obs);return 0;}return 1;
+}
+
+/* Shared rolling-preview commit in .filmsim (uses preview_slots() helper in .text). */
+static LIVE_V70_SEC __attribute__((minsize)) void preview_commit(struct live_stream *s,uint64_t pts) {
+ struct live_cont_state *cs=stream_cont(s);
+ unsigned slots=preview_slots(s);
+ unsigned cur=s->preview_head;
+ s->preview_pts[cur]=pts;
+ s->preview_head=(cur+1u)%slots;
+ if(s->preview_count<slots)s->preview_count++;
+ s->preview_last=pts;
+ if(cs && cs->job_previews && s->preview) {
+  const uint8_t *src=s->preview+(size_t)cur*LIVE_PREVIEW_FRAME;
+  for(unsigned i=0u;i<LIVE_CONT_MAX_JOBS;i++) {
+   if(LOAD(&cs->jobs[i].state)==LIVE_JOB_POST_ROLL && !cs->jobs[i].preview_valid) {
+    live_fast_copy(cs->job_previews+(size_t)cs->jobs[i].preview_slot*LIVE_PREVIEW_FRAME,src,LIVE_PREVIEW_FRAME);
+    cs->jobs[i].preview_valid=1u;
+   }
+  }
+ }
 }
 
 /* Nearest-neighbour I420 downscale of the frame just encoded into one slot (FilmSim / fallback). */
@@ -993,9 +1199,7 @@ static LIVE_V70_SEC void preview_push(struct live_stream *s,uint64_t pts,const u
    for(unsigned x=0;x<LIVE_PREVIEW_W/2;x++){size_t c=r+x*(w/2)/(LIVE_PREVIEW_W/2);
     du[y*(LIVE_PREVIEW_W/2)+x]=su[c];dv[y*(LIVE_PREVIEW_W/2)+x]=sv[c];}}
  }
- s->preview_pts[s->preview_head]=pts;s->preview_head=(s->preview_head+1)%LIVE_PREVIEW_RING_SLOTS;
- if(s->preview_count<LIVE_PREVIEW_RING_SLOTS)s->preview_count++;
- s->preview_last=pts;
+ preview_commit(s,pts);
 }
 
 /* V70 fast preview push directly from the cached Wave5 NV12 slot (2.5 fps).
@@ -1006,9 +1210,7 @@ static LIVE_V70_SEC void preview_push_nv12(struct live_stream *s,uint64_t pts,un
  if(live_encoder_slot_ptrs(&s->encoder,slot,&sy,&suv,&ys,&uvs)!=0 || !sy || !suv)return;
  uint8_t *d=s->preview+(size_t)s->preview_head*LIVE_PREVIEW_FRAME;
  live_preview_nv12_to_i420_1024x680(d,sy,suv,s->width,s->height,ys,uvs);
- s->preview_pts[s->preview_head]=pts;s->preview_head=(s->preview_head+1u)%LIVE_PREVIEW_RING_SLOTS;
- if(s->preview_count<LIVE_PREVIEW_RING_SLOTS)s->preview_count++;
- s->preview_last=pts;
+ preview_commit(s,pts);
 }
 
 /* V71.3: Fast Mode-2 preview push straight from L2-hot 1024x682 LBUF[front]
@@ -1021,22 +1223,28 @@ static LIVE_V70_SEC void preview_push_lbuf_nv12(
  uint8_t *d=s->preview+(size_t)s->preview_head*LIVE_PREVIEW_FRAME;
  struct la_source fsrc={fy,fuv,fw,fh,fw,fw,0u,pts,0u};
  if(!convert_ex(d,&fsrc,1))return;
- s->preview_pts[s->preview_head]=pts;s->preview_head=(s->preview_head+1u)%LIVE_PREVIEW_RING_SLOTS;
- if(s->preview_count<LIVE_PREVIEW_RING_SLOTS)s->preview_count++;
- s->preview_last=pts;
+ preview_commit(s,pts);
 }
 
 LIVE_V70_SEC
 int live_stream_preview_frame(void *stream,uint32_t index,void *out,size_t bytes) {
  struct live_stream *s=stream;
- if(!s||!s->preview||!s->preview_count||!out||bytes!=LIVE_PREVIEW_FRAME||index>=LIVE_PREVIEW_FRAMES)return -1;
- uint64_t span=s->clip_end-s->clip_start;if(!span||span>4000000u)return -1;
- /* The IDR-aligned clip is not always three seconds. Sample its actual
-  * frozen interval, matching the duration recorded in the LVJ1 header. */
- uint64_t target=s->clip_start+span*index/LIVE_PREVIEW_FRAMES;
- unsigned oldest=(s->preview_head+LIVE_PREVIEW_RING_SLOTS-s->preview_count)%LIVE_PREVIEW_RING_SLOTS,pick=oldest;
- for(unsigned i=0;i<s->preview_count;i++){unsigned k=(oldest+i)%LIVE_PREVIEW_RING_SLOTS;if(s->preview_pts[k]<=target)pick=k;else break;}
- const uint8_t *src=s->preview+(size_t)pick*LIVE_PREVIEW_FRAME;unsigned o=s->preview_orient;
+ if(!s||!out||bytes!=LIVE_PREVIEW_FRAME||index>=LIVE_PREVIEW_FRAMES)return -1;
+ const struct live_cont_state *cs=stream_cont(s);
+ const uint8_t *src;unsigned o;
+ if(cs){
+  if(!cs->job_previews||cs->mux_preview_slot>=LIVE_CONT_MAX_JOBS)return -1;
+  src=cs->job_previews+(size_t)cs->mux_preview_slot*LIVE_PREVIEW_FRAME;o=cs->mux_preview_orient;
+ }else{
+  if(!s->preview||!s->preview_count)return -1;
+  uint64_t span=s->clip_end-s->clip_start;if(!span||span>4000000u)return -1;
+  uint64_t target=s->clip_start+span*index/LIVE_PREVIEW_FRAMES;
+  unsigned slots=preview_slots(s);
+  unsigned mask=slots-1u;
+  unsigned oldest=(s->preview_head+slots-s->preview_count)&mask,pick=oldest;
+  for(unsigned i=0;i<s->preview_count;i++){unsigned k=(oldest+i)&mask;if(s->preview_pts[k]<=target)pick=k;else break;}
+  src=s->preview+(size_t)pick*LIVE_PREVIEW_FRAME;o=s->preview_orient;
+ }
  if(o!=6&&o!=8&&o!=3){memcpy(out,src,LIVE_PREVIEW_FRAME);return 0;}
  /* v13: upright preview. 3: 180 degrees, full frame. 6/8: rotate 90 cw/ccw, fit CWxH centred, black bars. */
  enum{W=LIVE_PREVIEW_W,H=LIVE_PREVIEW_H,CW=(H*H/W)&~3u,X0=((W-CW)/2)&~1u};
@@ -1058,18 +1266,20 @@ int live_stream_preview_frame(void *stream,uint32_t index,void *out,size_t bytes
  return 0;
 }
 
-static void freeze(struct la_capture *c,struct live_stream *s,struct live_flip_obs *obs,uint64_t now) {
+static __attribute__((noinline,minsize)) void freeze(struct la_capture *c,struct live_stream *s,struct live_flip_obs *obs,uint64_t now) {
  /* V70 CRITICAL: drain any 1 in-flight async Wave5 AU into s->ring BEFORE freezing
   * so the final post-roll frame is included and 3k alignment & clip_end stay exact. */
  if(v70_flush_encoder(c,s,obs,1,now)<0)return;
  unsigned start;if(au_ring_find_start(&s->ring,s->clip_start,&start))goto fail;
  if(s->ring.entries[(s->ring.head+start)%AU_RING_SLOTS].pts!=s->clip_start)goto fail;
+ uint32_t cap=s->ring.capacity;
+ if(!cap || !s->frozen_bytes)goto fail;
  unsigned count=0,bytes=0;
  for(unsigned i=start;i<s->ring.count;i++){
   const struct au_entry *e=&s->ring.entries[(s->ring.head+i)%AU_RING_SLOTS];
   if(e->pts>=s->clip_end)break;
-  if(count==LIVE_MAX_FRAMES || e->size>LIVE_BITSTREAM_BYTES-bytes)goto fail;
-  if(au_ring_copy(&s->ring,i,s->frozen_bytes+bytes,LIVE_BITSTREAM_BYTES-bytes)<0)goto fail;
+  if(count==LIVE_MAX_FRAMES || e->size>cap-bytes)goto fail;
+  if(au_ring_copy(&s->ring,i,s->frozen_bytes+bytes,cap-bytes)<0)goto fail;
   s->frozen[count++]=(live_input_au){s->frozen_bytes+bytes,e->size,e->pts};bytes+=e->size;
  }
  if(!count||s->frozen[count-1].pts_us<s->clip_press)goto fail;
@@ -1201,7 +1411,7 @@ static void host_default_observe(struct la_capture *c,struct live_stream *s,stru
 }
 #endif
 
-static void observe_flips(struct la_capture *c,struct live_stream *s,struct live_flip_obs *obs,
+static __attribute__((noinline,minsize)) void observe_flips(struct la_capture *c,struct live_stream *s,struct live_flip_obs *obs,
  uint64_t now,uint64_t (*clock_us)(void)) {
 #ifdef LIVE_HOST_TEST
  (void)clock_us;
@@ -1211,6 +1421,13 @@ static void observe_flips(struct la_capture *c,struct live_stream *s,struct live
  (void)obs;
  la_native_observe_flip(c,s,now,clock_us);
 #endif
+}
+static __attribute__((noinline,minsize)) void reobserve_flips(
+ struct la_capture *c,struct live_stream *s,struct live_flip_obs *obs,
+ uint64_t now,uint64_t (*clock_us)(void)) {
+ uint64_t ot=clock_us?clock_us():now;
+ if(ot<now)ot=now;
+ observe_flips(c,s,obs,ot,clock_us);
 }
 
 /* V71: Scalar NV12 -> NV12 pre-scaler for rare >1280 or non-4-aligned sources in Mode 2. */
@@ -1270,22 +1487,25 @@ static LIVE_V70_SEC int v71_filmsim_encode_nv12(
  if(tnow<now)tnow=now;
  int prev_slot=-1;
  if(!filmsim_runtime_live_acquire_nv12(&fy,&fuv,&fw,&fh,&fgen,&gtile)){
-  int fs_busy=(filmsim_runtime_live_is_busy() || filmsim_runtime_live_layer0_feed_active());
+  int l0_feed=filmsim_runtime_live_layer0_feed_active();
+  int fs_busy=(l0_feed || filmsim_runtime_live_is_busy());
   if(!s->ring.count || s->cfr_index==0u){
    if(s->cfr_have){s->cfr_epoch=now;s->cfr_index=0;}
    if(obs && !fs_busy)obs->fs_pad=0u;
    return 0;
   }
-  if(tnow<tick+LIVE_FILMSIM_CPU2_GRACE_US && fs_busy)return 0;
+  uint64_t grace=l0_feed?UINT64_C(26000):LIVE_FILMSIM_CPU2_GRACE_US;
+  if(tnow<tick+grace && fs_busy)return 0;
   prev_slot=live_encoder_last_valid_slot(&s->encoder);
   if(prev_slot>=0)goto do_retrig;
   return 0;
  }
  /* Same graded frame generation as already sitting cleaned in Wave5's last_valid_slot:
-  * grace-wait up to 22 ms while CPU2 (or Layer0->Live feed) is busy, else 0-copy async Wave5 re-trigger! */
+  * grace-wait up to 26 ms (Layer0->Live feed) or 22 ms (CPU2) while busy, else 0-copy async Wave5 re-trigger! */
  if(obs && fgen && fgen==obs->fs_last_encoded_gen){
-  if(tnow<tick+LIVE_FILMSIM_CPU2_GRACE_US &&
-     (filmsim_runtime_live_is_busy() || filmsim_runtime_live_layer0_feed_active())){
+  int l0_feed=filmsim_runtime_live_layer0_feed_active();
+  uint64_t grace=l0_feed?UINT64_C(26000):LIVE_FILMSIM_CPU2_GRACE_US;
+  if(tnow<tick+grace && (l0_feed || filmsim_runtime_live_is_busy())){
    filmsim_runtime_live_release();
    return 0;
   }
@@ -1304,7 +1524,7 @@ static LIVE_V70_SEC int v71_filmsim_encode_nv12(
     if(s->encoded)s->encode_avg_us=s->encode_total_us/s->encoded;
     if(fr_opt)fr_opt->enc_us=(uint32_t)edt;
     if(rc==LIVE_ENCODER_BUSY){D->busy++;c->dropped++;s->copy_dropped++;return LIVE_ENCODER_BUSY;}
-    if(rc){D->enc_error++;live_log(s,now,EV_ENC_ERR,(uint32_t)-rc,0);s->error=(uint32_t)-rc;STORE(&c->phase,LA_FAILED);return rc;}
+    if(rc){D->enc_error++;log_ev(s,now,EV_ENC_ERR,(uint32_t)-rc,0);s->error=(uint32_t)-rc;STORE(&c->phase,LA_FAILED);return rc;}
     s->cfr_repeats++;if(obs)obs->direct_nv12_retrig++;s->cfr_have=2u;s->cfr_index++;
     return 1;
    }
@@ -1319,7 +1539,7 @@ static LIVE_V70_SEC int v71_filmsim_encode_nv12(
   if(brc==LIVE_ENCODER_BUSY){filmsim_runtime_live_release();D->busy++;c->dropped++;s->copy_dropped++;return LIVE_ENCODER_BUSY;}
   if(brc){
    filmsim_runtime_live_release();
-   D->enc_error++;live_log(s,now,EV_ENC_ERR,(uint32_t)-brc,0);
+   D->enc_error++;log_ev(s,now,EV_ENC_ERR,(uint32_t)-brc,0);
    s->error=(uint32_t)-brc;STORE(&c->phase,LA_FAILED);
    return brc;
   }
@@ -1360,7 +1580,7 @@ static LIVE_V70_SEC int v71_filmsim_encode_nv12(
   if(s->encoded)s->encode_avg_us=s->encode_total_us/s->encoded;
   if(fr_opt)fr_opt->enc_us=(uint32_t)edt;
   if(rc==LIVE_ENCODER_BUSY){D->busy++;c->dropped++;s->copy_dropped++;return LIVE_ENCODER_BUSY;}
-  if(rc){D->enc_error++;live_log(s,now,EV_ENC_ERR,(uint32_t)-rc,0);s->error=(uint32_t)-rc;STORE(&c->phase,LA_FAILED);return rc;}
+  if(rc){D->enc_error++;log_ev(s,now,EV_ENC_ERR,(uint32_t)-rc,0);s->error=(uint32_t)-rc;STORE(&c->phase,LA_FAILED);return rc;}
   if(obs){obs->fs_last_encoded_gen=fgen;obs->direct_nv12_ok++;}
   if(is_repeat_branch)s->cfr_repeats++;
   s->cfr_have=2u;s->cfr_index++;
@@ -1390,7 +1610,7 @@ static LIVE_V70_SEC int v71_filmsim_encode_nv12(
  uint64_t edt=clock_us?(clock_us()-e0):0u;s->encode_last_us=edt;
  if(fr_opt)fr_opt->enc_us=(uint32_t)edt;
  if(rc==LIVE_ENCODER_BUSY){D->busy++;c->dropped++;s->copy_dropped++;return LIVE_ENCODER_BUSY;}
- if(rc){D->enc_error++;live_log(s,now,EV_ENC_ERR,(uint32_t)-rc,0);s->error=(uint32_t)-rc;STORE(&c->phase,LA_FAILED);return rc;}
+ if(rc){D->enc_error++;log_ev(s,now,EV_ENC_ERR,(uint32_t)-rc,0);s->error=(uint32_t)-rc;STORE(&c->phase,LA_FAILED);return rc;}
  if(is_repeat_branch)s->cfr_repeats++;
  s->encode_total_us+=edt;if(edt>s->encode_max_us)s->encode_max_us=edt;
  s->cfr_index++;
@@ -1402,66 +1622,334 @@ static LIVE_V70_SEC int v71_filmsim_encode_nv12(
  return 1;
 }
 
+/* ===================== V71.7-r13 Model 2A Worker Queue Helpers (.text) ===================== */
+static __attribute__((noinline,minsize)) uint8_t cont_snapshot_preview(
+ struct live_stream *s,struct live_cont_state *cs,uint8_t slot,uint64_t press_us) {
+ if(!cs||!cs->job_previews||slot>=LIVE_CONT_MAX_JOBS)return 0u;
+ uint8_t *dst=cs->job_previews+(size_t)slot*LIVE_PREVIEW_FRAME;
+ int last_slot=live_encoder_last_valid_slot(&s->encoder);
+ if(last_slot>=0) {
+  const uint8_t *sy=0,*suv=0;unsigned ys=0,uvs=0;
+  if(live_encoder_slot_ptrs(&s->encoder,(unsigned)last_slot,&sy,&suv,&ys,&uvs)==0 && sy && suv) {
+   live_preview_nv12_to_i420_1024x680(dst,sy,suv,s->width,s->height,ys,uvs);
+   return 1u;
+  }
+ }
+ if(s->i420 && s->cfr_have && s->preview) {
+  s->preview_last=0;
+  preview_push(s,press_us,s->i420);
+ }
+ if(s->preview && s->preview_count) {
+  unsigned newest=(s->preview_head+LIVE_CONT_PREVIEW_ROLL-1u)%LIVE_CONT_PREVIEW_ROLL;
+  live_fast_copy(dst,s->preview+(size_t)newest*LIVE_PREVIEW_FRAME,LIVE_PREVIEW_FRAME);
+  return 1u;
+ }
+ return 0u;
+}
+
+static __attribute__((noinline,minsize)) int cont_prune_phantom(
+ struct live_stream *s,struct live_cont_state *cs,struct live_cap_job *j,uint64_t now) {
+ uint32_t exp=LIVE_JOB_POST_ROLL;
+ if(__atomic_compare_exchange_n(&j->state,&exp,LIVE_JOB_FREE,0,__ATOMIC_ACQ_REL,__ATOMIC_RELAXED)) {
+  cs->phantom_pruned++;
+  log_ev(s,now,EV_MUX_ABORT,0x5048414eu,j->press_us);
+  return 1;
+ }
+ return 0;
+}
+
+static __attribute__((noinline,minsize)) void cont_drain_presses(
+ struct la_capture *c,struct live_stream *s,struct live_cont_state *cs,uint64_t now) {
+ if(LOAD(&c->press_mailbox))STORE(&c->press_mailbox,0u);
+ for(;;) {
+  uint32_t head=LOAD(&cs->press_head),tail=LOAD(&cs->press_tail);
+  if(head==tail)break;
+  struct live_press_req req=cs->press_q[head%LIVE_CONT_MAX_JOBS];
+  if(!__atomic_compare_exchange_n(&cs->press_head,&head,head+1u,0,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE))
+   break; /* Concurrent abort jumped press_head to tail. */
+  /* Prune any older AF-S phantom press unconfirmed for >350 ms at Press 2's timestamp
+   * (immune to Press 2's own C0 cancel advancing cancel_epoch before worker runs). */
+  for(unsigned i=0u;i<LIVE_CONT_MAX_JOBS;i++) {
+   struct live_cap_job *pj=&cs->jobs[i];
+   if(LOAD(&pj->state)==LIVE_JOB_POST_ROLL && !pj->exp_confirmed &&
+      req.press_cancel_epoch==pj->press_cancel_epoch &&
+      req.ticket_floor==pj->ticket_floor &&
+      req.press_us>pj->press_us+LIVE_CONT_PHANTOM_US)
+    (void)cont_prune_phantom(s,cs,pj,now);
+  }
+  unsigned slot=LIVE_CONT_MAX_JOBS;
+  for(unsigned i=0u;i<LIVE_CONT_MAX_JOBS;i++)
+   if(LOAD(&cs->jobs[i].state)==LIVE_JOB_FREE){slot=i;break;}
+  uint64_t start_seq=0u;uint32_t W=s->tune.window_us;
+  int found=(slot<LIVE_CONT_MAX_JOBS && req.press_us>=W &&
+             !cont_ring_find_start(&cs->ring,req.press_us-W,&start_seq));
+  if(found)log_ev(s,now,EV_ACCEPT,(uint32_t)start_seq,req.press_us);
+  if(slot<LIVE_CONT_MAX_JOBS && !found && s->tune.short_start) {
+   if(!cont_ring_find_earliest_idr(&cs->ring,req.press_us,&start_seq)) {
+    found=1;s->diag.short_start++;log_ev(s,now,EV_SHORT,(uint32_t)start_seq,req.press_us);
+   }
+  }
+  if(found) {
+   struct live_cap_job *j=&cs->jobs[slot];
+   uint64_t cstart=cont_ring_entry(&cs->ring,start_seq)->pts;
+   uint64_t cend;
+   if(s->cfr_epoch && req.press_us+W>=s->cfr_epoch) {
+    uint64_t ticks=((req.press_us+W-s->cfr_epoch)*30u+1000999u)/1001000u;
+    cend=cfr_time(s,ticks);
+   } else cend=req.press_us+W;
+   j->seq_id=++cs->job_seq_next;
+   j->press_us=req.press_us;j->clip_start_us=cstart;j->clip_end_us=cend;
+   j->au_start_seq=start_seq;j->au_end_seq=0u;j->ready_since_us=0u;
+   j->ticket_floor=req.ticket_floor;j->press_cancel_epoch=req.press_cancel_epoch;
+   j->exp_confirmed=(LOAD(&c->cancel_epoch)!=req.press_cancel_epoch ||
+                     LOAD(&cs->cur_ticket_gen)>req.ticket_floor)?1u:0u;
+   j->orient=1u;j->last_duration_us=0u;j->frozen_bytes=0u;
+   j->preview_slot=(uint8_t)slot;
+   j->preview_valid=cont_snapshot_preview(s,cs,(uint8_t)slot,req.press_us);
+   j->ncdt_ready=0u;
+   STORE(&j->state,LIVE_JOB_POST_ROLL);
+   s->clip_start=cstart;s->clip_press=req.press_us;s->clip_end=cend;
+   c->press_us=req.press_us;c->accepted_presses++;
+  } else {
+   s->ignored_presses++;c->rejected_presses++;
+   log_ev(s,now,EV_IGNORED,cs->ring.count|(slot<<16),req.press_us);
+  }
+ }
+}
+
+static __attribute__((noinline,minsize)) void update_ring_phase(
+ struct la_capture *c,struct live_stream *s,struct live_cont_state *cs,
+ uint64_t now,uint32_t n_post,uint32_t n_act) {
+ int fresh=s->cfr_have && s->last_pts && now>=s->cfr_source_us && now>=s->last_pts &&
+           now-s->cfr_source_us<=s->tune.ready_fresh_us && now-s->last_pts<=s->tune.ready_fresh_us;
+ int is_ready=0,is_warm=0;
+ uint32_t cnt=cs?cs->ring.count:s->ring.count;
+ if(fresh) {
+  if(cs) {
+   uint64_t tmp=0u;
+   if(now>=s->tune.window_us && !cont_ring_find_start(&cs->ring,now-s->tune.window_us,&tmp))is_ready=1;
+   else if(s->tune.short_start && now>=LIVE_WARM_US && !cont_ring_find_start(&cs->ring,now-LIVE_WARM_US,&tmp))is_warm=1;
+  } else {
+   unsigned tmp=0u;
+   if(now>=s->tune.window_us && !au_ring_find_start(&s->ring,now-s->tune.window_us,&tmp))is_ready=1;
+   else if(s->tune.short_start && now>=LIVE_WARM_US && !au_ring_find_start(&s->ring,now-LIVE_WARM_US,&tmp))is_warm=1;
+  }
+ }
+ if(cs)STORE(&cs->ring_warm,(is_ready||is_warm)?1u:0u);
+ if(cs && n_act>=LIVE_CONT_MAX_JOBS){STORE(&c->phase,LA_POST);return;}
+ if(is_ready){if(c->phase!=LA_READY)log_ev(s,now,EV_READY,cnt,0);STORE(&c->phase,LA_READY);}
+ else if(is_warm){if(c->phase!=LA_WARM)log_ev(s,now,EV_WARM,cnt,0);STORE(&c->phase,LA_WARM);}
+ else STORE(&c->phase,(cs&&n_post)?LA_POST:LA_REQUESTED);
+}
+
+static __attribute__((noinline,minsize)) void cont_step_jobs(
+ struct la_capture *c,struct live_stream *s,struct live_flip_obs *obs,
+ struct live_cont_state *cs,uint64_t now) {
+ uint32_t cur_epoch=LOAD(&c->cancel_epoch),cur_tgen=LOAD(&cs->cur_ticket_gen);
+ uint32_t queued=live_cont_active_jobs(cs);
+ int flushed=0;
+ uint32_t n_post=0u,n_ready=0u,n_mux=0u;
+ uint64_t oldest_pin=UINT64_MAX;
+ uint64_t cfr_now=cfr_time(s,s->cfr_index);
+ for(unsigned i=0u;i<LIVE_CONT_MAX_JOBS;i++) {
+  struct live_cap_job *j=&cs->jobs[i];
+  uint32_t st=LOAD(&j->state);
+  if(st==LIVE_JOB_ABORTED){STORE(&j->state,LIVE_JOB_FREE);if(queued)queued--;continue;}
+  if(st==LIVE_JOB_POST_ROLL) {
+   if(!j->exp_confirmed && (cur_epoch!=j->press_cancel_epoch || cur_tgen>j->ticket_floor))
+    j->exp_confirmed=1u;
+   if(!j->exp_confirmed && queued>=2u && now>j->press_us+LIVE_CONT_PHANTOM_US) {
+    if(cont_prune_phantom(s,cs,j,now))queued--;
+    continue;
+   }
+   if(now>=j->clip_end_us && cfr_now>=j->clip_end_us) {
+    if(!flushed){flushed=1;if(v70_flush_encoder(c,s,obs,1,now)<0)return;}
+    uint64_t base=LOAD(&cs->ring.base_seq),next=LOAD(&cs->ring.next_seq);
+    unsigned count=0u;uint32_t bytes=0u;int ok=0;
+    if(j->au_start_seq>=base && j->au_start_seq<next) {
+     uint64_t last_pts=0u;
+     for(uint64_t seq=j->au_start_seq;seq<next && count<LIVE_MAX_FRAMES;seq++) {
+      const struct au_entry *e=cont_ring_entry(&cs->ring,seq);
+      if(e->pts>=j->clip_end_us)break;
+      bytes+=e->size;last_pts=e->pts;count++;
+     }
+     if(count && last_pts>=j->press_us) {
+      while(count>3u && count%3u!=0u &&
+            cont_ring_entry(&cs->ring,j->au_start_seq+count-2u)->pts>=j->press_us) {
+       const struct au_entry *drop=cont_ring_entry(&cs->ring,j->au_start_seq+(--count));
+       bytes-=drop->size;j->clip_end_us=drop->pts;
+      }
+      const struct au_entry *el=cont_ring_entry(&cs->ring,j->au_start_seq+count-1u);
+      uint32_t ldur=(uint32_t)((j->clip_end_us>el->pts)?(j->clip_end_us-el->pts):33367u);
+      j->au_end_seq=j->au_start_seq+count;j->frozen_bytes=bytes;j->last_duration_us=ldur;j->ready_since_us=now;
+      uint32_t exp=LIVE_JOB_POST_ROLL;
+      if(__atomic_compare_exchange_n(&j->state,&exp,LIVE_JOB_READY_TO_MUX,0,__ATOMIC_ACQ_REL,__ATOMIC_RELAXED)) {
+       s->frozen_count=count;s->frozen_size=bytes;s->last_duration_us=ldur;
+       s->snapshot_first=cont_ring_entry(&cs->ring,j->au_start_seq)->pts;
+       s->snapshot_last=el->pts;s->snapshot_encoded=s->encoded;
+       log_ev(s,now,EV_FREEZE,count,bytes);
+       st=LIVE_JOB_READY_TO_MUX;ok=1;
+      }
+     }
+    }
+    if(!ok && LOAD(&j->state)==LIVE_JOB_POST_ROLL) {
+     STORE(&j->state,LIVE_JOB_FREE);log_ev(s,now,EV_FREEZE_FAIL,count,bytes);continue;
+    }
+   } else if(now>j->clip_end_us+LIVE_RESUME_GAP_US) {
+    STORE(&j->state,LIVE_JOB_FREE);log_ev(s,now,EV_FREEZE_FAIL,0u,j->press_us);continue;
+   }
+  }
+  if(st==LIVE_JOB_POST_ROLL)n_post++;
+  else if(st==LIVE_JOB_READY_TO_MUX)n_ready++;
+  else if(st==LIVE_JOB_MUXING)n_mux++;
+  else continue;
+  if(j->au_start_seq<oldest_pin)oldest_pin=j->au_start_seq;
+ }
+ uint32_t hr_b=0u,hr_s=0u;
+ cont_ring_headroom(&cs->ring,oldest_pin,&hr_b,&hr_s);
+ STORE(&cs->ring_headroom_bytes,hr_b);STORE(&cs->ring_slot_headroom,hr_s);
+ STORE(&s->job,n_post?1u:(n_mux?3u:(n_ready?2u:0u)));
+ update_ring_phase(c,s,cs,now,n_post,n_post+n_ready+n_mux);
+}
+
+static __attribute__((noinline,minsize)) void rec_torn(
+ struct la_capture *c,struct live_stream *s,struct live_flip_entry *cand,
+ struct live_fr *fr,const struct live_diag *d0) {
+ s->fr_dropped++;fr->flags|=1u;cand->flags|=LIVE_FLIP_FLAG_CONSUMED;
+ c->dropped++;s->copy_dropped++;
+ fr_push(s,fr,d0);
+}
+static __attribute__((noinline,minsize)) int submit_nv12_slot(
+ struct la_capture *c,struct live_stream *s,unsigned slot,int clean,
+ uint64_t tick,uint64_t now,uint64_t (*clock_us)(void),struct live_fr *fr_opt) {
+ uint64_t e0=clock_us();
+ int rc=live_encoder_submit_slot(&s->encoder,slot,clean,tick,&s->last_idr_us,s->bitrate,s->idr_interval_us);
+ uint64_t edt=clock_us()-e0;rec_enc_dt(s,edt);
+ if(fr_opt)fr_opt->enc_us=(uint32_t)edt;
+ if(rc==LIVE_ENCODER_BUSY){rec_drop(c,s,&s->diag.busy);return LIVE_ENCODER_BUSY;}
+ if(rc){rec_enc_fail(c,s,now,(uint32_t)-rc);return rc;}
+ return 0;
+}
+static __attribute__((noinline,minsize)) int encode_i420_sync(
+ struct la_capture *c,struct live_stream *s,uint64_t tick,uint64_t now,
+ uint64_t (*clock_us)(void),int is_repeat,int push_prev,struct live_fr *fr_opt) {
+ uint64_t e0=clock_us();const uint8_t *au=0;size_t n=0;unsigned idr=0;
+ int rc=live_encoder_frame_timed(&s->encoder,s->i420,tick,&s->last_idr_us,s->bitrate,s->idr_interval_us,&au,&n,&idr);
+ uint64_t edt=clock_us()-e0;
+ if(fr_opt)fr_opt->enc_us=(uint32_t)edt;
+ if(rc==LIVE_ENCODER_BUSY){rec_drop(c,s,&s->diag.busy);return LIVE_ENCODER_BUSY;}
+ if(rc){rec_enc_fail(c,s,now,(uint32_t)-rc);return rc;}
+ if(is_repeat)s->cfr_repeats++;
+ s->cfr_index++;
+ if(v70_push_au(c,s,tick,au,n,idr,now)<0)return -1;
+ rec_enc_dt(s,edt);
+ s->cfr_have=2u;
+ if(push_prev)preview_push(s,tick,s->i420);
+ return 0;
+}
+
+static __attribute__((noinline,minsize)) void cont_clear_aborted(struct live_cont_state *cs) {
+ for(unsigned i=0u;i<LIVE_CONT_MAX_JOBS;i++)
+  if(LOAD(&cs->jobs[i].state)==LIVE_JOB_ABORTED)STORE(&cs->jobs[i].state,LIVE_JOB_FREE);
+}
+static __attribute__((noinline,minsize)) void set_enc_flags(struct live_stream *s) {
+ live_encoder_set_flags(&s->encoder,(s->tune.cached_slot?2u:0u)|(s->tune.cached_bs?4u:0u));
+}
+
+static __attribute__((noinline,minsize)) int step_need_release(
+ struct la_capture *c,struct live_stream *s,int eligible,uint32_t *epoch_io,uint32_t job) {
+ struct live_cont_state *rcs=stream_cont_raw(s),*cs=stream_cont(s);
+ uint32_t epoch=*epoch_io,req=LOAD(&c->requested);
+ int m2a_alloc=(rcs && rcs->ring.data!=0);
+ int mode_chg=(c->descriptor && (m2a_alloc!=(cs!=0)));
+ if(eligible && req && epoch==c->worker_epoch) {
+  if(!mode_chg || (m2a_alloc && live_cont_has_work(rcs)))return 0;
+  if(!m2a_alloc){
+   uint32_t p2=2u;
+   (void)__atomic_compare_exchange_n(&s->job,&p2,4u,0,__ATOMIC_ACQ_REL,__ATOMIC_RELAXED);
+   if(LOAD(&s->job)==3u)return -1;
+  }
+  return 2;
+ }
+ if(!eligible && epoch==c->worker_epoch)*epoch_io=__atomic_add_fetch(&c->cancel_epoch,1,__ATOMIC_ACQ_REL);
+ if(rcs){live_cont_abort_pending(rcs);cont_clear_aborted(rcs);if(LOAD(&rcs->mux_active))return -1;}
+ if(m2a_alloc){STORE(&c->press_mailbox,0u);return 1;}
+ if(job==2u||job==3u)return -1;
+ return 1;
+}
+
 /* Kept in .text for stage1 FilmSim & V71 Native-NV12 hook verification. */
+__attribute__((minsize))
 void live_stream_step(struct la_capture *c,struct live_stream *s,uint64_t now,int eligible,uint64_t (*clock_us)(void)) {
  struct live_fr fr;int fr_on=0;struct live_diag d0;
  struct live_flip_obs *obs=stream_flip_obs(s);
+ struct live_cont_state *cs=stream_cont(s);
  uint32_t epoch=LOAD(&c->cancel_epoch),job=LOAD(&s->job);
  s->diag.magic=0x3147444cu;s->diag.version=10;s->diag.steps++;if(!eligible)s->diag.ineligible++;
  if(eligible && LOAD(&c->requested) && epoch!=c->worker_epoch && s->tune.soft_cancel) {
   /* C0 start/stop/hold and the still pool cancel at every shutter: the live-view source is
    * void, but encoded AUs are our own memory. Full picker_reset prevents stale pre-blackout
    * trans[] picks and mixed-pool nbufs inflation after C0 restarts. */
-  c->worker_epoch=epoch;s->diag.soft_cancel++;live_log(s,now,EV_SOFT_CANCEL,epoch,job);
+  c->worker_epoch=epoch;s->diag.soft_cancel++;log_ev(s,now,EV_SOFT_CANCEL,epoch,job);
   picker_reset(c,s,obs);
  }
- if(!eligible || !LOAD(&c->requested) || epoch!=c->worker_epoch) {
-  if(!eligible && epoch==c->worker_epoch)epoch=__atomic_add_fetch(&c->cancel_epoch,1,__ATOMIC_ACQ_REL);
-  /* Mux reads frozen storage: cancellation first, release after its ACK. */
-  if(job==2||job==3)return;
-  if(c->descriptor||job)live_log(s,now,EV_RELEASE,eligible|LOAD(&c->requested)<<1,job);
-  release(c,s,obs);job=0;c->worker_epoch=epoch;
-  if(!eligible||!LOAD(&c->requested))return;
+ {
+  int nr=step_need_release(c,s,eligible,&epoch,job);
+  if(nr<0)return;
+  if(nr>0){
+   if(c->descriptor||job)log_ev(s,now,EV_RELEASE,nr==2?2u:(eligible|LOAD(&c->requested)<<1),job);
+   release(c,s,obs);job=0;c->worker_epoch=epoch;
+   if(!eligible||!LOAD(&c->requested))return;
+   cs=stream_cont(s);
+  }
  }
- if(job==4){cfr_reset(c,s,obs);STORE(&s->job,0);job=0;STORE(&c->phase,LA_REQUESTED);}
- if(c->phase==LA_FAILED)return;
- if(!job && s->cfr_have && now>s->cfr_source_us+LIVE_RESUME_GAP_US){
-  live_log(s,now,EV_RESUME,s->ring.count,now-s->cfr_source_us);cfr_reset(c,s,obs);
+ if(!cs && job==4){cfr_reset(c,s,obs);STORE(&s->job,0);job=0;STORE(&c->phase,LA_REQUESTED);}
+ if(cs)cont_clear_aborted(cs);
+ if(c->phase==LA_FAILED){
+  if(cs){live_cont_abort_pending(cs);STORE(&cs->ring_warm,0u);STORE(&c->press_mailbox,0u);}
+  else{if(job==1u)STORE(&s->job,0);if(LOAD(&c->press_mailbox))STORE(&c->press_mailbox,0);}
+  return;
+ }
+ if((cs?!live_cont_post_rolls(cs):!job) && s->cfr_have && now>s->cfr_source_us+LIVE_RESUME_GAP_US){
+  log_ev(s,now,EV_RESUME,cs?cs->ring.count:s->ring.count,now-s->cfr_source_us);cfr_reset(c,s,obs);
  }
  /* V70 Component 2: Non-blocking harvest of any completed 1-deep async Wave5 AU
-  * right at step entry so au_ring is maximally fresh before press/freeze checks. */
- if(c->descriptor && job<=1u){
+  * right at step entry so ring is maximally fresh before press/freeze checks. */
+ if(c->descriptor && (cs || job<=1u)){
   int hrc=v70_harvest_au(c,s,obs,0,now,clock_us);
   if(hrc<0 && hrc!=LIVE_ENCODER_BUSY)return;
  }
- uint64_t press=__atomic_exchange_n(&c->press_mailbox,0,__ATOMIC_ACQ_REL);
- if(press){
-  unsigned start;
-  uint32_t W=s->tune.window_us;
-  int found=!job && press>=W && !au_ring_find_start(&s->ring,press-W,&start);
-  if(found)live_log(s,now,EV_ACCEPT,start,press);
-  if(!job && !found && s->tune.short_start){
-   /* No IDR 1.5 s back (slow encode or a young ring): start at the earliest IDR before the press. */
-   for(unsigned i=0;i<s->ring.count;i++){const struct au_entry *e=&s->ring.entries[(s->ring.head+i)%AU_RING_SLOTS];
-    if(e->pts>press)break;if(e->idr){start=i;found=1;s->diag.short_start++;live_log(s,now,EV_SHORT,i,press);break;}}
+ if(cs) {
+  cont_drain_presses(c,s,cs,now);
+ } else {
+  uint64_t press=__atomic_exchange_n(&c->press_mailbox,0,__ATOMIC_ACQ_REL);
+  if(press){
+   unsigned start;
+   uint32_t W=s->tune.window_us;
+   int found=!job && press>=W && !au_ring_find_start(&s->ring,press-W,&start);
+   if(found)log_ev(s,now,EV_ACCEPT,start,press);
+   if(!job && !found && s->tune.short_start && !live_au_ring_earliest_idr(&s->ring,press,&start)){
+    /* No IDR 1.5 s back (slow encode or a young ring): start at the earliest IDR before the press. */
+    found=1;s->diag.short_start++;log_ev(s,now,EV_SHORT,start,press);
+   }
+   if(found){
+    s->clip_start=s->ring.entries[(s->ring.head+start)%AU_RING_SLOTS].pts;
+    s->clip_press=press;
+    /* Audio freezes this exact same window. At most one frame is added at the
+     * post-roll edge; no shortened last video sample changes native timing. */
+    uint64_t ticks=((press+W-s->cfr_epoch)*30u+1000999u)/1001000u;
+    s->clip_end=cfr_time(s,ticks);c->press_us=press;c->accepted_presses++;
+    job=1;STORE(&s->job,1);STORE(&c->phase,LA_POST);
+   }else{s->ignored_presses++;c->rejected_presses++;log_ev(s,now,EV_IGNORED,s->ring.count|job<<16,press);}
   }
-  if(found){
-   s->clip_start=s->ring.entries[(s->ring.head+start)%AU_RING_SLOTS].pts;
-   s->clip_press=press;
-   /* Audio freezes this exact same window. At most one frame is added at the
-    * post-roll edge; no shortened last video sample changes native timing. */
-   uint64_t ticks=((press+W-s->cfr_epoch)*30u+1000999u)/1001000u;
-   s->clip_end=cfr_time(s,ticks);c->press_us=press;c->accepted_presses++;
-   job=1;STORE(&s->job,1);STORE(&c->phase,LA_POST);
-  }else{s->ignored_presses++;c->rejected_presses++;live_log(s,now,EV_IGNORED,s->ring.count|job<<16,press);}
- }
- if(job==2||job==3){
-  /* v47: mux shares this CPU; consume C0 sequence without polling MMIO or encoding. */
-  uint64_t seq=LOAD(&c->irq_seq),stamp=LOAD(&c->irq_timestamp);
-  if(!(seq&1u) && seq==LOAD(&c->irq_seq) && seq!=c->last_generation){
-   if(c->last_generation==0||s->last_pts==0||stamp>s->last_pts)c->last_generation=seq;
+  if(job==2||job==3){
+   /* v47: mux shares this CPU; consume C0 sequence without polling MMIO or encoding. */
+   uint64_t seq=LOAD(&c->irq_seq),stamp=LOAD(&c->irq_timestamp);
+   if(!(seq&1u) && seq==LOAD(&c->irq_seq) && seq!=c->last_generation){
+    if(c->last_generation==0||s->last_pts==0||stamp>s->last_pts)c->last_generation=seq;
+   }
+   return;
   }
-  return;
  }
  /* V70 Component 1: Observe C0 buffer flips on EVERY worker step (task context ONLY,
   * NEVER blocked by stamp <= tick + 20000u or sample_us = 28000u). */
@@ -1474,6 +1962,10 @@ void live_stream_step(struct la_capture *c,struct live_stream *s,uint64_t now,in
    const struct live_flip_entry *first=v70_peek_first_flip(s,obs,epoch,now);
    if(first){
     s->cfr_epoch=(first->flip_us?first->flip_us:now)+2000u;
+    if(cs && cs->ring.count) {
+     uint64_t lp=cont_ring_entry(&cs->ring,cs->ring.next_seq-1u)->pts;
+     if(s->cfr_epoch<=lp)s->cfr_epoch=lp+33367u;
+    }
     s->cfr_index=0;
    }
   }
@@ -1493,10 +1985,32 @@ void live_stream_step(struct la_capture *c,struct live_stream *s,uint64_t now,in
  uint32_t fs_tick_tag=(uint32_t)s->cfr_index+1u;
  if(!fs_tick_tag)fs_tick_tag=1u;
  int fs_m2_submitted=(fs_mode==FILMSIM_LIVE_MODE_FULL_CPU2 && obs && obs->fs_pad==fs_tick_tag);
+ int fs_l0_feed=(fs_mode==FILMSIM_LIVE_MODE_FULL_CPU2 && filmsim_runtime_live_layer0_feed_active());
  struct live_diag *D=&s->diag;
- if(s->cfr_epoch && tick<=now && (!job || tick<s->clip_end) && !la_cancelled(c)){
+ if(s->cfr_epoch && tick<=now && (cs || !job || tick<s->clip_end) && !la_cancelled(c)){
   struct live_flip_entry *cand=0;
-  if(!fs_m2_submitted){
+  if(!fs_m2_submitted && fs_l0_feed && c->descriptor && s->cfr_have){
+   /* V71.7-r8: Layer 0 reverse feed is active and Wave5 is already allocated.
+    * Bypass C0 picker (and its 6-8 ms stride-wait + post-blackout ring-empty stall)
+    * and consume FS_TB_GRADED_READY directly with is_repeat=0. */
+   set_enc_flags(s);
+   if(obs)obs->fs_pad=fs_tick_tag;
+   fs_m2_submitted=1;
+   uint64_t prev_gen=obs?obs->fs_last_encoded_gen:0u;
+   int frc=v71_filmsim_encode_nv12(c,s,obs,tick,now,cs?0u:job,0,clock_us,0);
+   if(frc==1){
+    if(obs && obs->fs_last_encoded_gen!=prev_gen){
+     s->cfr_source_us=now;D->ok++;D->n_convert++;c->copied++;
+    }
+    reobserve_flips(c,s,obs,now,clock_us);
+   }
+   if(frc==LIVE_ENCODER_BUSY)goto done;
+   if(frc<0)return;
+   if(frc==0 && (!s->ring.count || s->cfr_index==0u)){
+    s->cfr_have=1u;s->cfr_epoch=now;s->cfr_index=0;
+   }
+   submitted=1;
+  }else if(!fs_m2_submitted){
    while((cand=v70_pick_candidate(s,obs,tick,epoch,now))!=0 ||
          (fs_mode==FILMSIM_LIVE_MODE_FULL_CPU2 &&
           (cand=v70_pick_newest_safe(s,obs,tick,epoch,now))!=0)){
@@ -1513,19 +2027,16 @@ void live_stream_step(struct la_capture *c,struct live_stream *s,uint64_t now,in
    unsigned fit_w,fit_h;live_fit(cand->width,cand->height,&fit_w,&fit_h);
    if(!c->descriptor){
     /* V71 -24 Quiet-Park: never call allocate()/live_encoder_init() while Wave5 is parked. */
-    if(live_encoder_is_parked(&s->encoder)){
-     D->enc_error++;live_log(s,now,EV_ENC_ERR,24u,0);
-     s->error=24u;STORE(&c->phase,LA_FAILED);return;
-    }
+    if(live_encoder_is_parked(&s->encoder)){rec_enc_fail(c,s,now,24u);return;}
     if(!allocate(c,s,obs,fit_w,fit_h)){
-     c->reason=LA_ALLOC;D->alloc_retry++;if(D->alloc_retry<64u)live_log(s,now,EV_ALLOC,0,0);c->dropped++;goto done;
+     c->reason=LA_ALLOC;D->alloc_retry++;if(D->alloc_retry<64u)log_ev(s,now,EV_ALLOC,0,0);c->dropped++;goto done;
     }
    }
    int scaled=(cand->width!=s->width || cand->height!=s->height);
    if(scaled && (fit_w!=s->width || (fit_h>s->height?fit_h-s->height:s->height-fit_h)>8u)){
     D->geometry++;D->geometry_skip++;s->geometry_changes++;picker_reset(c,s,obs);c->dropped++;
-    if(!D->geometry_since||job)live_log(s,now,EV_GEOMETRY,(cand->width<<16)|cand->height,job);
-    if(!job){
+    if(!D->geometry_since||job)log_ev(s,now,EV_GEOMETRY,(cand->width<<16)|cand->height,job);
+    if(cs?(!live_cont_active_jobs(cs)&&!LOAD(&cs->mux_active)):!job){
      if(!D->geometry_since)D->geometry_since=now?now:1u;
      else if(now-D->geometry_since>s->tune.geometry_reset_us){D->geometry_since=0;release(c,s,obs);return;}
     }
@@ -1539,7 +2050,6 @@ void live_stream_step(struct la_capture *c,struct live_stream *s,uint64_t now,in
     cand->flip_seq,cand->flip_us,cand->lease_epoch
    };
    struct la_source src2=source;
-   int fs_l0_feed=(fs_mode==FILMSIM_LIVE_MODE_FULL_CPU2 && filmsim_runtime_live_layer0_feed_active());
    if(s->tune.cached_lv && !fs_l0_feed){
     uintptr_t ya=0,ua=0;
     if(lv_cached_alias(s,&source,&ya,&ua)){
@@ -1554,18 +2064,15 @@ void live_stream_step(struct la_capture *c,struct live_stream *s,uint64_t now,in
                          s->width==1280u && s->height==852u);
    int can_direct_nv12=(fs_mode!=FILMSIM_LIVE_MODE_FULL_CPU2 && (!scaled || can_direct_scale));
 
-   live_encoder_set_flags(&s->encoder,(s->tune.cached_slot?2u:0u)|(s->tune.cached_bs?4u:0u));
+   set_enc_flags(s);
 
    if(can_direct_nv12){
     /* Mode 0 (Normal Live) & Mode 1 (Grain-Only CPU0): Direct-NV12 async path directly
      * into Wave5's free NV12 slot with optional fused 512x256 twisted-torus grain! */
     unsigned slot=0,dys=0,duvs=0,coded_h=0;uint8_t *dy=0,*duv=0;int slot_cached=0;
     int brc=live_encoder_nv12_begin(&s->encoder,&slot,&dy,&duv,&dys,&duvs,&coded_h,&slot_cached);
-    if(brc==LIVE_ENCODER_BUSY){D->busy++;c->dropped++;s->copy_dropped++;goto done;}
-    if(brc){
-     D->enc_error++;live_log(s,now,EV_ENC_ERR,(uint32_t)-brc,0);
-     s->error=(uint32_t)-brc;STORE(&c->phase,LA_FAILED);return;
-    }
+    if(brc==LIVE_ENCODER_BUSY){rec_drop(c,s,&D->busy);goto done;}
+    if(brc){rec_enc_fail(c,s,now,(uint32_t)-brc);return;}
     const int8_t *gtile=(fs_mode==FILMSIM_LIVE_MODE_GRAIN_ONLY)
      ? filmsim_runtime_live_acquire_grain_tile() : 0;
     uint64_t pre_y[16],pre_uv[16];
@@ -1586,19 +2093,12 @@ void live_stream_step(struct la_capture *c,struct live_stream *s,uint64_t now,in
                             src2.y,src2.uv,src2.y_stride,src2.uv_stride,lv_cached,slot_cached);
     }
     if(gtile)filmsim_runtime_live_release();
-    uint64_t t3=clock_us();
-    D->last_convert_us=t3-t2;if(D->last_convert_us>D->max_convert_us)D->max_convert_us=D->last_convert_us;
-    D->sum_convert_us+=t3-t2;D->n_convert++;
-    uint64_t after=LOAD(&c->irq_seq);
-    D->last_frames_during_copy=(after>seq_before)?(after-seq_before)/2u:0u;
-    if(D->last_frames_during_copy>D->max_frames_during_copy)D->max_frames_during_copy=D->last_frames_during_copy;
-    fr.after=after;fr.conv_us=(uint32_t)(t3-t2);
+    rec_conv_dt(c,s,&fr,seq_before,clock_us()-t2);
     if(valid && fr_r)fr_post_check(s,&source,&src2,fr_r,pre_y,pre_uv,&fr);
-    if(!valid){D->convert_fail++;cand->flags|=LIVE_FLIP_FLAG_CONSUMED;c->dropped++;s->copy_dropped++;fr_push(s,&fr,&d0);fr_on=0;continue;}
-    if(la_cancelled(c)){D->cancelled++;c->dropped++;s->copy_dropped++;goto done;}
+    if(!valid){rec_drop(c,s,&D->convert_fail);cand->flags|=LIVE_FLIP_FLAG_CONSUMED;fr_push(s,&fr,&d0);fr_on=0;continue;}
+    if(la_cancelled(c)){rec_drop(c,s,&D->cancelled);goto done;}
     if(s->fr_drop && (fr.torn_y|fr.torn_uv)){
-     s->fr_dropped++;fr.flags|=1u;cand->flags|=LIVE_FLIP_FLAG_CONSUMED;c->dropped++;s->copy_dropped++;
-     fr_push(s,&fr,&d0);fr_on=0;
+     rec_torn(c,s,cand,&fr,&d0);fr_on=0;
      continue; /* Try next safe untorn flip_ring entry! */
     }
     if(D->last_frames_during_copy>0u)D->accepted_late++;
@@ -1606,23 +2106,15 @@ void live_stream_step(struct la_capture *c,struct live_stream *s,uint64_t now,in
     int hrc=v70_harvest_au(c,s,obs,1,now,clock_us);
     if(hrc==LIVE_ENCODER_BUSY)goto done;
     if(hrc<0)return;
-    uint64_t e0=clock_us();
-    int rc=live_encoder_submit_slot(&s->encoder,slot,slot_cached,tick,&s->last_idr_us,s->bitrate,s->idr_interval_us);
-    uint64_t edt=clock_us()-e0;s->encode_last_us=edt;s->encode_total_us+=edt;
-    if(edt>s->encode_max_us)s->encode_max_us=edt;
-    if(s->encoded)s->encode_avg_us=s->encode_total_us/s->encoded;
-    fr.enc_us=(uint32_t)edt;
-    if(rc==LIVE_ENCODER_BUSY){D->busy++;c->dropped++;s->copy_dropped++;goto done;}
-    if(rc){
-     D->enc_error++;live_log(s,now,EV_ENC_ERR,(uint32_t)-rc,0);
-     s->error=(uint32_t)-rc;STORE(&c->phase,LA_FAILED);return;
-    }
+    int rc=submit_nv12_slot(c,s,slot,slot_cached,tick,now,clock_us,&fr);
+    if(rc==LIVE_ENCODER_BUSY)goto done;
+    if(rc)return;
     cand->flags|=LIVE_FLIP_FLAG_CONSUMED;
     obs->last_kept_flip_seq=cand->flip_seq;
     obs->direct_nv12_ok++;
     s->last_kept_y=cand->y;s->cfr_source_us=cand->flip_us;s->cfr_have=2u;s->cfr_index++;
     D->ok++;c->copied++;
-    if(job<=1u)preview_push_nv12(s,tick,slot);
+    if(cs || job<=1u)preview_push_nv12(s,tick,slot);
     submitted=1;
     break;
    }
@@ -1666,27 +2158,20 @@ void live_stream_step(struct la_capture *c,struct live_stream *s,uint64_t now,in
       }else{
        valid=v71_prescale_nv12_scalar(ly,luv,lys,luvs,sub_w,sub_h,&src2,lv_cached);
       }
-      uint64_t t3=clock_us();
-      D->last_convert_us=t3-t2;if(D->last_convert_us>D->max_convert_us)D->max_convert_us=D->last_convert_us;
-      D->sum_convert_us+=t3-t2;D->n_convert++;
-      uint64_t after=LOAD(&c->irq_seq);
-      D->last_frames_during_copy=(after>seq_before)?(after-seq_before)/2u:0u;
-      if(D->last_frames_during_copy>D->max_frames_during_copy)D->max_frames_during_copy=D->last_frames_during_copy;
-      fr.after=after;fr.conv_us=(uint32_t)(t3-t2);
+      rec_conv_dt(c,s,&fr,seq_before,clock_us()-t2);
       if(valid && fr_r)fr_post_check(s,&source,&src2,fr_r,pre_y,pre_uv,&fr);
       if(!valid){
        filmsim_runtime_live_commit_submit_nv12(wslot,sub_w,sub_h,cand->flip_us,0);
-       D->convert_fail++;cand->flags|=LIVE_FLIP_FLAG_CONSUMED;c->dropped++;s->copy_dropped++;
+       rec_drop(c,s,&D->convert_fail);cand->flags|=LIVE_FLIP_FLAG_CONSUMED;
        fr_push(s,&fr,&d0);fr_on=0;continue;
       }
       if(la_cancelled(c)){
        filmsim_runtime_live_commit_submit_nv12(wslot,sub_w,sub_h,cand->flip_us,0);
-       D->cancelled++;c->dropped++;s->copy_dropped++;goto done;
+       rec_drop(c,s,&D->cancelled);goto done;
       }
       if(s->fr_drop && (fr.torn_y|fr.torn_uv)){
        filmsim_runtime_live_commit_submit_nv12(wslot,sub_w,sub_h,cand->flip_us,0);
-       s->fr_dropped++;fr.flags|=1u;cand->flags|=LIVE_FLIP_FLAG_CONSUMED;c->dropped++;s->copy_dropped++;
-       fr_push(s,&fr,&d0);fr_on=0;continue;
+       rec_torn(c,s,cand,&fr,&d0);fr_on=0;continue;
       }
       if(D->last_frames_during_copy>0u)D->accepted_late++;
       filmsim_runtime_live_commit_submit_nv12(wslot,sub_w,sub_h,cand->flip_us,1);
@@ -1695,11 +2180,11 @@ void live_stream_step(struct la_capture *c,struct live_stream *s,uint64_t now,in
       obs->fs_pad=fs_tick_tag;
       s->last_kept_y=cand->y;s->cfr_source_us=cand->flip_us;
       D->ok++;c->copied++;
-      {uint64_t ot=clock_us?clock_us():now;if(ot<now)ot=now;observe_flips(c,s,obs,ot,clock_us);}
+      reobserve_flips(c,s,obs,now,clock_us);
      }
     }
-    int frc=v71_filmsim_encode_nv12(c,s,obs,tick,now,job,0,clock_us,&fr);
-    if(frc==1){uint64_t ot=clock_us?clock_us():now;if(ot<now)ot=now;observe_flips(c,s,obs,ot,clock_us);}
+    int frc=v71_filmsim_encode_nv12(c,s,obs,tick,now,cs?0u:job,0,clock_us,&fr);
+    if(frc==1)reobserve_flips(c,s,obs,now,clock_us);
     if(frc==LIVE_ENCODER_BUSY){if(!s->cfr_have)s->cfr_have=1u;goto done;}
     if(frc<0)return;
     if(frc==0 && (!s->ring.count || s->cfr_index==0u)){
@@ -1718,19 +2203,12 @@ void live_stream_step(struct la_capture *c,struct live_stream *s,uint64_t now,in
    int valid=can_direct_scale
     ? live_scale_1024_to_1280_i420_neon(s->i420,src2.y,src2.uv,src2.height,src2.y_stride,src2.uv_stride,lv_cached)
     : (scaled ? convert_scaled_ex(s->i420,s->width,s->height,&src2,lv_cached) : convert_ex(s->i420,&src2,lv_cached));
-   uint64_t t3=clock_us();
-   D->last_convert_us=t3-t2;if(D->last_convert_us>D->max_convert_us)D->max_convert_us=D->last_convert_us;
-   D->sum_convert_us+=t3-t2;D->n_convert++;
-   uint64_t after=LOAD(&c->irq_seq);
-   D->last_frames_during_copy=(after>seq_before)?(after-seq_before)/2u:0u;
-   if(D->last_frames_during_copy>D->max_frames_during_copy)D->max_frames_during_copy=D->last_frames_during_copy;
-   fr.after=after;fr.conv_us=(uint32_t)(t3-t2);
+   rec_conv_dt(c,s,&fr,seq_before,clock_us()-t2);
    if(valid && fr_r)fr_post_check(s,&source,&src2,fr_r,pre_y,pre_uv,&fr);
-   if(!valid){s->i420=kept;D->convert_fail++;cand->flags|=LIVE_FLIP_FLAG_CONSUMED;c->dropped++;s->copy_dropped++;fr_push(s,&fr,&d0);fr_on=0;continue;}
-   if(la_cancelled(c)){s->i420=kept;D->cancelled++;c->dropped++;s->copy_dropped++;goto done;}
+   if(!valid){s->i420=kept;rec_drop(c,s,&D->convert_fail);cand->flags|=LIVE_FLIP_FLAG_CONSUMED;fr_push(s,&fr,&d0);fr_on=0;continue;}
+   if(la_cancelled(c)){s->i420=kept;rec_drop(c,s,&D->cancelled);goto done;}
    if(s->fr_drop && (fr.torn_y|fr.torn_uv)){
-    s->i420=kept;s->fr_dropped++;fr.flags|=1u;cand->flags|=LIVE_FLIP_FLAG_CONSUMED;c->dropped++;s->copy_dropped++;
-    fr_push(s,&fr,&d0);fr_on=0;
+    s->i420=kept;rec_torn(c,s,cand,&fr,&d0);fr_on=0;
     continue;
    }
    if(D->last_frames_during_copy>0u)D->accepted_late++;
@@ -1742,31 +2220,29 @@ void live_stream_step(struct la_capture *c,struct live_stream *s,uint64_t now,in
    int hrc=v70_harvest_au(c,s,obs,1,now,clock_us);
    if(hrc==LIVE_ENCODER_BUSY){s->cfr_have=1u;goto done;}
    if(hrc<0)return;
-   uint64_t e0=clock_us();const uint8_t *au=0;size_t n=0;unsigned idr=0;
-   int rc=live_encoder_frame_timed(&s->encoder,s->i420,tick,&s->last_idr_us,s->bitrate,s->idr_interval_us,&au,&n,&idr);
-   uint64_t edt=clock_us()-e0;s->encode_last_us=edt;fr.enc_us=(uint32_t)edt;
-   if(rc==LIVE_ENCODER_BUSY){D->busy++;c->dropped++;s->copy_dropped++;s->cfr_have=1u;goto done;}
-   if(rc){D->enc_error++;live_log(s,now,EV_ENC_ERR,(uint32_t)-rc,0);s->error=(uint32_t)-rc;STORE(&c->phase,LA_FAILED);return;}
-   s->encode_total_us+=edt;if(edt>s->encode_max_us)s->encode_max_us=edt;
-   s->cfr_index++;
-   if(v70_push_au(c,s,tick,au,n,idr,now)<0)return;
-   if(s->encoded)s->encode_avg_us=s->encode_total_us/s->encoded;
-   s->cfr_have=2u;
-   if(job<=1u)preview_push(s,tick,s->i420);
+   int rc=encode_i420_sync(c,s,tick,now,clock_us,0,(cs||job<=1u),&fr);
+   if(rc==LIVE_ENCODER_BUSY){s->cfr_have=1u;goto done;}
+   if(rc)return;
    submitted=1;
    break;
   }
   }
 
   /* V70/V71.3 Component 3: Mode-2 CPU2 22 ms Grace Poll + Non-Cascading 28 ms Repeat Grace. */
-  if(!submitted && tick<=now && (!job || tick<s->clip_end) && !la_cancelled(c) &&
+  if(!submitted && tick<=now && (cs || !job || tick<s->clip_end) && !la_cancelled(c) &&
      (fs_m2_submitted ||
       (s->cfr_have && (s->cfr_have==1u || now>=tick+LIVE_CFR_REPEAT_GRACE_US)))){
    int is_repeat=(!fs_m2_submitted && s->cfr_have==2u);
-   live_encoder_set_flags(&s->encoder,(s->tune.cached_slot?2u:0u)|(s->tune.cached_bs?4u:0u));
+   set_enc_flags(s);
    if(fs_mode==FILMSIM_LIVE_MODE_FULL_CPU2){
-    int frc=v71_filmsim_encode_nv12(c,s,obs,tick,now,job,is_repeat,clock_us,0);
-    if(frc==1){uint64_t ot=clock_us?clock_us():now;if(ot<now)ot=now;observe_flips(c,s,obs,ot,clock_us);}
+    uint64_t prev_gen=obs?obs->fs_last_encoded_gen:0u;
+    int frc=v71_filmsim_encode_nv12(c,s,obs,tick,now,cs?0u:job,is_repeat,clock_us,0);
+    if(frc==1){
+     if(fs_l0_feed && obs && obs->fs_last_encoded_gen!=prev_gen){
+      s->cfr_source_us=now;D->ok++;D->n_convert++;c->copied++;
+     }
+     reobserve_flips(c,s,obs,now,clock_us);
+    }
     if(frc<0 && frc!=LIVE_ENCODER_BUSY)return;
     goto done;
    }
@@ -1777,60 +2253,59 @@ void live_stream_step(struct la_capture *c,struct live_stream *s,uint64_t now,in
     int prev_slot=live_encoder_last_valid_slot(&s->encoder);
     if(prev_slot>=0){
      /* 0-copy, 0-dc cvac async re-trigger of previous Wave5 NV12 slot (Mode 0 & Mode 1)! */
-     uint64_t e0=clock_us();
-     int rc=live_encoder_submit_slot(&s->encoder,(unsigned)prev_slot,1,tick,&s->last_idr_us,s->bitrate,s->idr_interval_us);
-     uint64_t edt=clock_us()-e0;s->encode_last_us=edt;s->encode_total_us+=edt;
-     if(edt>s->encode_max_us)s->encode_max_us=edt;
-     if(s->encoded)s->encode_avg_us=s->encode_total_us/s->encoded;
-     if(rc==LIVE_ENCODER_BUSY){D->busy++;c->dropped++;s->copy_dropped++;goto done;}
-     if(rc){D->enc_error++;live_log(s,now,EV_ENC_ERR,(uint32_t)-rc,0);s->error=(uint32_t)-rc;STORE(&c->phase,LA_FAILED);return;}
+     int rc=submit_nv12_slot(c,s,(unsigned)prev_slot,1,tick,now,clock_us,0);
+     if(rc==LIVE_ENCODER_BUSY)goto done;
+     if(rc)return;
      s->cfr_repeats++;obs->direct_nv12_retrig++;s->cfr_index++;
      goto done;
     }
    }
    /* Fallback when no valid NV12 slot yet (unusual non-3:2 planar I420 path). */
    if(!s->i420)goto done;
-   uint64_t e0=clock_us();const uint8_t *au=0;size_t n=0;unsigned idr=0;
-   int rc=live_encoder_frame_timed(&s->encoder,s->i420,tick,&s->last_idr_us,s->bitrate,s->idr_interval_us,&au,&n,&idr);
-   uint64_t edt=clock_us()-e0;s->encode_last_us=edt;
-   if(rc==LIVE_ENCODER_BUSY){D->busy++;c->dropped++;s->copy_dropped++;goto done;}
-   if(rc){D->enc_error++;live_log(s,now,EV_ENC_ERR,(uint32_t)-rc,0);s->error=(uint32_t)-rc;STORE(&c->phase,LA_FAILED);return;}
-   if(is_repeat)s->cfr_repeats++;
-   s->encode_total_us+=edt;if(edt>s->encode_max_us)s->encode_max_us=edt;
-   s->cfr_index++;
-   if(v70_push_au(c,s,tick,au,n,idr,now)<0)return;
-   if(s->encoded)s->encode_avg_us=s->encode_total_us/s->encoded;
-   s->cfr_have=2u;
-   if(job<=1u)preview_push(s,tick,s->i420);
+   int rc=encode_i420_sync(c,s,tick,now,clock_us,is_repeat,(cs||job<=1u),0);
+   if(rc==LIVE_ENCODER_BUSY)goto done;
+   if(rc)return;
   }
  }
  done:
  if(fr_on)fr_push(s,&fr,&d0);
+ {
+  struct live_cont_state *ecs=stream_cont(s);
+  if(ecs) {
+   cont_step_jobs(c,s,obs,ecs,now);
+   return;
+  }
+ }
  if(job==1 && now>=s->clip_end && cfr_time(s,s->cfr_index)>=s->clip_end){
   freeze(c,s,obs,now);
-  live_log(s,now,LOAD(&s->job)==2?EV_FREEZE:EV_FREEZE_FAIL,s->frozen_count,s->frozen_size|(uint64_t)s->error<<32);
+  log_ev(s,now,LOAD(&s->job)==2?EV_FREEZE:EV_FREEZE_FAIL,s->frozen_count,s->frozen_size|(uint64_t)s->error<<32);
  }
  else if(job==1 && now>s->clip_end+LIVE_RESUME_GAP_US){
   /* A persistent busy encoder must not produce a truncated, retimed clip. */
   s->error=LA_OVERFLOW;STORE(&s->job,0);cfr_reset(c,s,obs);STORE(&c->phase,LA_REQUESTED);
  }
- else if(!job){unsigned start;
-  int fresh=s->cfr_have && s->last_pts && now>=s->cfr_source_us && now>=s->last_pts &&
-            now-s->cfr_source_us<=s->tune.ready_fresh_us && now-s->last_pts<=s->tune.ready_fresh_us;
-  if(now>=s->tune.window_us && fresh &&
-    !au_ring_find_start(&s->ring,now-s->tune.window_us,&start)){if(c->phase!=LA_READY)live_log(s,now,EV_READY,s->ring.count,0);STORE(&c->phase,LA_READY);}
-  else if(s->tune.short_start && now>=LIVE_WARM_US && fresh && !au_ring_find_start(&s->ring,now-LIVE_WARM_US,&start)){
-   if(c->phase!=LA_WARM)live_log(s,now,EV_WARM,s->ring.count,0);STORE(&c->phase,LA_WARM);}
-  else STORE(&c->phase,LA_REQUESTED);
+ else if(!job){
+  update_ring_phase(c,s,0,now,0u,0u);
  }
 }
 
+__attribute__((minsize))
 uint32_t live_stream_progress(const struct la_capture *c,const struct live_stream *s,uint64_t now) {
  uint32_t p=LOAD(&c->phase);
  if(p==LA_READY||p==LA_WARM||(p>=LA_POST&&p<=LA_ENCODING))return 12u;
  uint64_t goal=s->tune.short_start?LIVE_WARM_US:s->tune.window_us;
  if(!s->last_pts||now<s->last_pts||now-s->last_pts>s->tune.ready_fresh_us||!goal)return 0u;
- for(unsigned i=0;i<s->ring.count;i++){const struct au_entry *e=&s->ring.entries[(s->ring.head+i)%AU_RING_SLOTS];
-  if(e->idr){if(now<=e->pts)return 0u;uint64_t n=(now-e->pts)*12u/goal;return n>11u?11u:(uint32_t)n;}}
- return 0u;
+ const struct live_cont_state *cs=stream_cont(s);
+ uint64_t pts=0u;int found=0;
+ if(cs) {
+  uint64_t seq=0u;
+  if(!cont_ring_find_earliest_idr(&cs->ring,now,&seq)){pts=cont_ring_entry(&cs->ring,seq)->pts;found=1;}
+ } else {
+  unsigned idx=0u;
+  if(!live_au_ring_earliest_idr(&s->ring,UINT64_MAX,&idx)){
+   pts=s->ring.entries[(s->ring.head+idx)%AU_RING_SLOTS].pts;found=1;
+  }
+ }
+ if(!found||now<=pts)return 0u;
+ uint64_t n=(now-pts)*12u/goal;return n>11u?11u:(uint32_t)n;
 }

@@ -26,8 +26,8 @@ void filmsim_runtime_on_card_change(void);
  * - pool_suspend(): cancels active work, releases held class24 arena_blk so
  *   Photo->Movie/Playback layout transitions never see class 0x24 BUSY.
  * - pool_resume(): clears suspend gate so next ui_poll() lazily restores arena. */
-void filmsim_runtime_pool_suspend(void);
-void filmsim_runtime_pool_resume(void);
+uint32_t filmsim_runtime_pool_suspend(void);
+void     filmsim_runtime_pool_resume(void);
 
 /* Query active photo config; returns 1 and writes *out only if non-dormant. */
 int filmsim_runtime_photo_config(Z8FilmSimConfig *out, uint32_t *shot_seq_out);
@@ -93,12 +93,35 @@ int            filmsim_live_try_copy_graded_lcd(uint32_t w, uint32_t h,
                                                 uint32_t *out_seq,
                                                 uint64_t *out_age_us);
 
-/* V71.7-r7 Reverse Single-Pass Layer 0 -> Live Shared Frame Feed (EVF 1280x852 & LCD 1024x682):
- * - push_layer0_nv12(): called by Layer 0 strictly AFTER Stage 0 LUT + Stage 1 HDF and BEFORE
- *   Stage 2 Zf Grain. Copies pre-grain graded NV12 directly into LBUF as FS_TB_GRADED_READY
- *   (>= 18 ms cadence) when Live Mode 2 is active and wants the exact same (lut_gen, hdf_level).
- * - layer0_feed_active(): 1 while Layer 0 fed Live within 80 ms (CPU0 skips downscale + submit).
+/* V71.7-r7/r8/r9/r10 Reverse Single-Pass Layer 0 -> Live Shared Frame Feed (EVF 1280x852 & LCD 1024x682):
+ * - begin_layer0_push() / commit_layer0_push(): freshness-aligned demand-driven split API allowing
+ *   Layer 0 to fuse LBUF tee inside Stage 2 Grain+SMP (post-grain on EVF 1:1 1280x852 with matching
+ *   Live grain so CPU0 skips double grain; clean pre-grain on LCD 1024x682 or grain-off Live).
+ * - push_layer0_nv12(): convenience wrapper calling begin + copy_nv12_smp + commit.
+ * - layer0_feed_active(): 1 while Layer 0 fed Live within 220 ms (650 ms during post-roll).
  * - independent_active(): 1 while Live Mode 2 runs independently of Layer 0 (e.g. WYSIWYG Off). */
+typedef struct {
+    uint8_t *dst_y;
+    uint8_t *dst_uv;
+    uint64_t now_us;
+    uint32_t uv_off;
+    uint32_t ver;
+    int32_t  slot;
+    uint32_t active;
+} FsLayer0LivePush;
+
+int            filmsim_runtime_live_begin_layer0_push(uint32_t w, uint32_t h,
+                                                      uint32_t lut_gen, uint8_t hdf_level,
+                                                      FsLayer0LivePush *out);
+void           filmsim_runtime_live_commit_layer0_push(FsLayer0LivePush *tok,
+                                                       uint32_t w, uint32_t h,
+                                                       uint64_t capture_us,
+                                                       uint32_t lut_gen, uint8_t hdf_level,
+                                                       int ok);
+void           filmsim_runtime_live_copy_nv12_smp(uint8_t *dst_y, uint8_t *dst_uv,
+                                                  const uint8_t *src_y, const uint8_t *src_uv,
+                                                  uint32_t w, uint32_t h,
+                                                  uint32_t y_stride, uint32_t uv_stride);
 int            filmsim_runtime_live_push_layer0_nv12(const uint8_t *y, const uint8_t *uv,
                                                      uint32_t w, uint32_t h,
                                                      uint32_t y_stride, uint32_t uv_stride,

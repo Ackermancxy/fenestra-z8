@@ -144,7 +144,8 @@ int      z8_nfsp_prepare_generation(struct z8_native_filmsim_photo *p, uint64_t 
                                     uint64_t g, uint64_t start_us, uint64_t timeout_us);
 void     z8_nfsp_worker(struct z8_native_filmsim_photo *p);
 void     z8_nfsp_cancel(struct z8_native_filmsim_photo *p);
-void     z8_nfsp_reclaim_cancelled(struct z8_native_filmsim_photo *p);
+void     z8_nfsp_cancel_pool(struct z8_native_filmsim_photo *p);
+void     z8_nfsp_reclaim_cancelled(struct z8_native_filmsim_photo *p, int can_free_quar);
 int      z8_nfsp_class24_busy(struct z8_native_filmsim_photo *p);
 void     z8_nfsp_cancel_generation(struct z8_native_filmsim_photo *p, uint64_t g);
 void     z8_nfsp_timeout_generation(struct z8_native_filmsim_photo *p, uint64_t g);

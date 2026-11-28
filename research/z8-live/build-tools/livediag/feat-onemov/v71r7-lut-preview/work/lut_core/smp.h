@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* V71.7 Dual-Core CPU2 + CPU3 Lock-Free Stripe Pool (Hardening #5).
+/* V71.7 3-Core SMP (CPU0 + CPU1 helpers + CPU2 caller) Lock-Free Stripe Pool (Hardening #5).
  *
  * Adapted from Fenestra-Z8-C311-source/modules/jpeg_lut/smp.{h,c}.
  * Uses stock Z8 C3.11 cre_tsk (0x40185064), sta_tsk (0x401855E0), dly_tsk (0x40187B00),
@@ -55,7 +55,7 @@ struct V71r7SmpPool;
 
 typedef struct {
     _Alignas(64) uint32_t phase;
-    uint32_t core;            /* 1-based RTOS processor ID: 2 (CPU1) or 3 (CPU2) */
+    uint32_t core;            /* 1-based RTOS processor ID: 2 (CPU1, Rear+Still) or 1 (CPU0, Still-only) */
     uint32_t slot;            /* 1 or 2 */
     uint32_t sentinel_status; /* V71R7_NEON_UNAVAILABLE / PASS / FAILED */
     int32_t  task_id;
@@ -111,6 +111,7 @@ typedef struct {
 
 /* Accessors / test helpers */
 void v71r7_smp_get_stats(V71r7SmpStats *out);
+int  v71r7_smp_is_pool_suspended(void);
 int  v71r7_smp_quarantine_drained(void);
 void v71r7_smp_set_join_timeout_ms(uint64_t ms);
 

@@ -50,6 +50,10 @@ typedef struct {
     V71r7SmpPool          smp;
 } LutCoreCtx;
 
+#ifndef V71R7_HOST_TEST
+_Static_assert(sizeof(LutCoreCtx) == 2816u, "Bare-metal EL1 sizeof(LutCoreCtx) must stay 2816 B");
+#endif
+
 static void *lut_heap_alloc(uint32_t bytes)
 {
 #ifdef V71R7_HOST_TEST
@@ -182,7 +186,7 @@ static void lut_retire_cube(LutCoreCtx *ctx, JpegCube *old_cube)
 
 /* ---- Atomic Reader-Writer Lock for Active JpegCube ---- */
 
-static int rw_read_lock(LutCoreCtx *ctx)
+static __attribute__((noinline, minsize)) int rw_read_lock(LutCoreCtx *ctx)
 {
     for (unsigned i = 0u; i < 200u; ++i) {
         uint32_t v = __atomic_load_n(&ctx->rw_lock, __ATOMIC_ACQUIRE);
@@ -203,7 +207,7 @@ static void rw_read_unlock(LutCoreCtx *ctx)
     __atomic_fetch_sub(&ctx->rw_lock, 1u, __ATOMIC_RELEASE);
 }
 
-static void rw_write_lock(LutCoreCtx *ctx)
+static __attribute__((noinline, minsize)) void rw_write_lock(LutCoreCtx *ctx)
 {
     for (;;) {
         uint32_t expected = 0u;
@@ -622,14 +626,19 @@ void v71r7_lut_bind_xm6(struct z8_xm6_bridge *bridge, uint8_t xm6_mode)
 /* ---- Cache Coherence Helper (Acquire/Release) ---- */
 
 static void ensure_cache_gen(LutCoreCtx *ctx, uint32_t *cache_words_4mib,
-                             uint32_t *cache_gen_inout, uint32_t cur_gen)
+                             uint32_t *cache_gen_inout, uint32_t cur_gen,
+                             int direct_lut)
 {
     if (!cache_words_4mib || !cache_gen_inout) {
         return;
     }
     if (__atomic_load_n(cache_gen_inout, __ATOMIC_ACQUIRE) != cur_gen) {
         __atomic_store_n(cache_gen_inout, 0u, __ATOMIC_RELEASE);
-        memset(cache_words_4mib, 0, CUBE_FRAME_CACHE_BYTES);
+        if (direct_lut) {
+            layer0_fill_direct_4mib(ctx->active_cube, cache_words_4mib, 0u, 64u);
+        } else {
+            memset(cache_words_4mib, 0, CUBE_FRAME_CACHE_BYTES);
+        }
         __atomic_store_n(cache_gen_inout, cur_gen, __ATOMIC_RELEASE);
         __atomic_fetch_add(&ctx->stats.cache_clears, 1u, __ATOMIC_RELAXED);
     }
@@ -658,6 +667,9 @@ static void nv16_stripe_cb(void *arg, uint32_t row_begin, uint32_t row_end, unsi
     (void)worker_idx;
     const Nv16StripeJob *j = (const Nv16StripeJob *)arg;
     for (uint32_t r = row_begin; r < row_end; ++r) {
+        if ((r & 3u) == 0u && v71r7_smp_is_pool_suspended()) {
+            return;
+        }
         const uint8_t *sy = j->src_y  + (size_t)r * j->y_stride;
         const uint8_t *sc = j->src_uv + (size_t)r * j->uv_stride;
         uint8_t       *dy = j->dst_y  + (size_t)r * j->y_stride;
@@ -680,6 +692,7 @@ static void nv16_stripe_cb(void *arg, uint32_t row_begin, uint32_t row_end, unsi
     }
 }
 
+__attribute__((minsize))
 int v71r7_lut_apply_still_nv16_oop(const uint8_t *src_y, const uint8_t *src_uv,
                                    uint64_t src_y_dma, uint64_t src_uv_dma,
                                    uint8_t *dst_y, uint8_t *dst_uv,
@@ -691,6 +704,9 @@ int v71r7_lut_apply_still_nv16_oop(const uint8_t *src_y, const uint8_t *src_uv,
     if (!v71r7_lut_is_enabled_for(V71R7_LUT_STAGE_STILL)) {
         return 0;
     }
+    if (v71r7_smp_is_pool_suspended()) {
+        return -1;
+    }
     if (!src_y || !src_uv || !dst_y || !dst_uv ||
         width < 2u || (width & 1u) != 0u || height == 0u ||
         y_stride < width || uv_stride < width) {
@@ -700,9 +716,13 @@ int v71r7_lut_apply_still_nv16_oop(const uint8_t *src_y, const uint8_t *src_uv,
     if (!ctx || !rw_read_lock(ctx)) {
         return 0;
     }
+    int rc = 0;
     if (!ctx->active || !ctx->active_cube) {
-        rw_read_unlock(ctx);
-        return 0;
+        goto out_unlock;
+    }
+    if (v71r7_smp_is_pool_suspended()) {
+        rc = -1;
+        goto out_unlock;
     }
 
     /* Fast path: 1D separable .cube on XM6 Core 0 Opcode 12 (RGBLUT) when out-of-place */
@@ -722,14 +742,18 @@ int v71r7_lut_apply_still_nv16_oop(const uint8_t *src_y, const uint8_t *src_uv,
                                      width, height, y_stride, &elapsed_us);
         if (xrc == Z8_XM6_STILL_OK) {
             __atomic_fetch_add(&ctx->stats.nv16_xm6_calls, 1u, __ATOMIC_RELAXED);
-            rw_read_unlock(ctx);
-            return 2;
+            rc = 2;
+            goto out_unlock;
         }
         /* Clean or dirty fallback: fall through transparently to ARM SMP+NEON/Scalar */
     }
 
     ensure_cache_gen(ctx, cache_words_4mib, cache_gen_inout,
-                     __atomic_load_n(&ctx->generation, __ATOMIC_ACQUIRE));
+                     __atomic_load_n(&ctx->generation, __ATOMIC_ACQUIRE), 0);
+    if (v71r7_smp_is_pool_suspended()) {
+        rc = -1;
+        goto out_unlock;
+    }
     int use_neon = v71r7_neon_sentinel_is_allowed();
 
     Nv16StripeJob job = {
@@ -746,12 +770,13 @@ int v71r7_lut_apply_still_nv16_oop(const uint8_t *src_y, const uint8_t *src_uv,
     };
 
     /* Smaller 32-row stripes (~5 ms at 45MP) keep helper cancellation & prio-30 yields tight */
+    int undrained = 0;
     uint32_t stripe = height >= 256u ? 32u : (height >= 32u ? 16u : height);
     if (height >= 32u) {
         (void)v71r7_smp_ensure_started();
-        (void)v71r7_smp_run_stripes_copy(FX_Z8_LUT_HELPER_JPEG, height, stripe,
-                                         nv16_stripe_cb, &job, sizeof(job),
-                                         FX_Z8_HB_JPEG_LANE0);
+        undrained = v71r7_smp_run_stripes_copy(FX_Z8_LUT_HELPER_JPEG, height, stripe,
+                                               nv16_stripe_cb, &job, sizeof(job),
+                                               FX_Z8_HB_JPEG_LANE0);
     } else {
         nv16_stripe_cb(&job, 0u, height, 0u);
     }
@@ -761,9 +786,11 @@ int v71r7_lut_apply_still_nv16_oop(const uint8_t *src_y, const uint8_t *src_uv,
     } else {
         __atomic_fetch_add(&ctx->stats.nv16_scalar_calls, 1u, __ATOMIC_RELAXED);
     }
+    rc = undrained ? -2 : (v71r7_smp_is_pool_suspended() ? -1 : 1);
 
+out_unlock:
     rw_read_unlock(ctx);
-    return 1;
+    return rc;
 }
 
 int v71r7_lut_apply_still_nv16(uint8_t *y, uint8_t *uv, uint32_t width, uint32_t height,
@@ -773,7 +800,7 @@ int v71r7_lut_apply_still_nv16(uint8_t *y, uint8_t *uv, uint32_t width, uint32_t
     int rc = v71r7_lut_apply_still_nv16_oop(y, uv, 0u, 0u, y, uv, 0u, 0u,
                                             width, height, y_stride, uv_stride,
                                             cache_words_4mib, cache_gen_inout);
-    return rc > 0 ? 1 : 0;
+    return rc > 0 ? 1 : rc;
 }
 
 /* ---- NV12 (Layer 0 / Live) Stripe Worker Callback ---- */
@@ -782,6 +809,7 @@ typedef struct {
     const JpegCube *cube;
     uint32_t       *cache;
     Layer0Frame     frame;
+    uint32_t        row_offset;
     int             use_neon;
     int             check_suspend;
 } Nv12StripeJob;
@@ -793,24 +821,22 @@ static void nv12_stripe_cb(void *arg, uint32_t row_begin, uint32_t row_end, unsi
 {
     (void)worker_idx;
     const Nv12StripeJob *j = (const Nv12StripeJob *)arg;
-    if (j->check_suspend) {
-        const V71r7DramAnchor *anc = v71r7_anchor();
-        if (__atomic_load_n(&anc->magic, __ATOMIC_ACQUIRE) == V71R7_ANCHOR_MAGIC &&
-            (__atomic_load_n(&anc->flags, __ATOMIC_ACQUIRE) & V71R7_ANCHOR_FLAG_POOL_SUSPENDED)) {
-            return;
-        }
+    if (j->check_suspend && v71r7_smp_is_pool_suspended()) {
+        return;
     }
+    uint32_t r0 = j->row_offset + row_begin;
+    uint32_t r1 = j->row_offset + row_end;
     if (j->cache) {
         if (j->use_neon) {
-            layer0_grade_nv12_planes_neon(j->cube, j->cache, &j->frame, row_begin, row_end);
+            layer0_grade_nv12_planes_neon(j->cube, j->cache, &j->frame, r0, r1);
         } else {
-            layer0_grade_nv12_planes(j->cube, j->cache, &j->frame, row_begin, row_end);
+            layer0_grade_nv12_planes(j->cube, j->cache, &j->frame, r0, r1);
         }
     } else {
         /* Cacheless safety fallback for degenerate callers passing NULL cache */
         size_t y_s  = j->frame.dst_y_stride  ? j->frame.dst_y_stride  : j->frame.width;
         size_t uv_s = j->frame.dst_uv_stride ? j->frame.dst_uv_stride : j->frame.width;
-        for (uint32_t r = row_begin & ~1u; r < (row_end & ~1u); r += 2u) {
+        for (uint32_t r = r0 & ~1u; r < (r1 & ~1u); r += 2u) {
             uint8_t *y0 = j->frame.dst_y  + (size_t)r * y_s;
             uint8_t *y1 = y0 + y_s;
             uint8_t *uv = j->frame.dst_uv + (size_t)(r >> 1) * uv_s;
@@ -835,10 +861,12 @@ static void nv12_stripe_cb(void *arg, uint32_t row_begin, uint32_t row_end, unsi
     }
 }
 
-int v71r7_lut_apply_nv12(uint8_t *y, uint8_t *uv, uint32_t width, uint32_t height,
-                         uint32_t y_stride, uint32_t uv_stride,
-                         uint32_t *cache_words_4mib, uint32_t *cache_gen_inout,
-                         int use_smp)
+int v71r7_lut_apply_nv12_rows(uint8_t *y, uint8_t *uv,
+                              uint32_t width, uint32_t height,
+                              uint32_t y_stride, uint32_t uv_stride,
+                              uint32_t *cache_4mib, uint32_t *cache_gen_inout,
+                              uint32_t first_row, uint32_t end_row,
+                              int use_smp)
 {
     if (!v71r7_lut_is_enabled_for(V71R7_LUT_STAGE_PREVIEW | V71R7_LUT_STAGE_LIVE)) {
         return 0;
@@ -857,13 +885,24 @@ int v71r7_lut_apply_nv12(uint8_t *y, uint8_t *uv, uint32_t width, uint32_t heigh
         return 0;
     }
 
-    ensure_cache_gen(ctx, cache_words_4mib, cache_gen_inout,
-                     __atomic_load_n(&ctx->generation, __ATOMIC_ACQUIRE));
+    first_row &= ~1u;
+    if (end_row > height) {
+        end_row = height;
+    }
+    end_row &= ~1u;
+    if (first_row >= end_row) {
+        rw_read_unlock(ctx);
+        return 1;
+    }
+
+    ensure_cache_gen(ctx, cache_4mib, cache_gen_inout,
+                     __atomic_load_n(&ctx->generation, __ATOMIC_ACQUIRE), 1);
     int use_neon = v71r7_neon_sentinel_is_allowed();
+    uint32_t span = end_row - first_row;
 
     Nv12StripeJob job = {
         .cube          = ctx->active_cube,
-        .cache         = cache_words_4mib,
+        .cache         = cache_4mib,
         .frame         = {
             .src_y = y, .src_uv = uv,
             .dst_y = y, .dst_uv = uv,
@@ -871,42 +910,199 @@ int v71r7_lut_apply_nv12(uint8_t *y, uint8_t *uv, uint32_t width, uint32_t heigh
             .src_y_stride = y_stride, .src_uv_stride = uv_stride,
             .dst_y_stride = y_stride, .dst_uv_stride = uv_stride
         },
+        .row_offset    = first_row,
         .use_neon      = use_neon,
         .check_suspend = use_smp ? 1 : 0
     };
 
     /* NV12 stripes MUST have even row boundaries so 2x2 chroma quads never split!
-     * 16-row stripes (~0.18 ms on LCD) give near-instantaneous cancel/preempt response. */
-    uint32_t stripe = height >= 64u ? 16u : (height >= 16u ? 8u : height);
+     * V71.7-r8: 32-row stripes for span >= 128 cut SMP dispatch overhead in half. */
+    uint32_t stripe = span >= 128u ? 32u : (span >= 16u ? 8u : span);
     stripe &= ~1u;
     if (stripe < 2u) {
         stripe = 2u;
     }
 
     int undrained_quar = 0;
-    if (use_smp && height > stripe) {
+    if (use_smp && span > stripe) {
         (void)v71r7_smp_ensure_started();
         /* use_smp == 2 (Live Photo worker) passes FX_Z8_HB_COUNT so it never clobbers
          * Layer 0's FX_Z8_HB_REAR_STEP heartbeat slot when running concurrently! */
         unsigned hb_slot = (use_smp == 2) ? FX_Z8_HB_COUNT : FX_Z8_HB_REAR_STEP;
-        undrained_quar = v71r7_smp_run_stripes_copy(FX_Z8_LUT_HELPER_REAR, height, stripe,
+        undrained_quar = v71r7_smp_run_stripes_copy(FX_Z8_LUT_HELPER_REAR, span, stripe,
                                                     nv12_stripe_cb, &job, sizeof(job),
                                                     hb_slot);
     } else {
-        nv12_stripe_cb(&job, 0u, height, 0u);
+        nv12_stripe_cb(&job, 0u, span, 0u);
     }
 
-    if (use_neon) {
-        __atomic_fetch_add(&ctx->stats.nv12_neon_calls, 1u, __ATOMIC_RELAXED);
-    } else {
-        __atomic_fetch_add(&ctx->stats.nv12_scalar_calls, 1u, __ATOMIC_RELAXED);
+    if (first_row == 0u) {
+        if (use_neon) {
+            __atomic_fetch_add(&ctx->stats.nv12_neon_calls, 1u, __ATOMIC_RELAXED);
+        } else {
+            __atomic_fetch_add(&ctx->stats.nv12_scalar_calls, 1u, __ATOMIC_RELAXED);
+        }
     }
 
     rw_read_unlock(ctx);
     return undrained_quar ? -2 : 1;
 }
 
-/* ---- V71.7-r7 528 KiB L2-Resident Pre-Baked 64x64x33 YCbCr 3D LUT Dispatcher ---- */
+/* ---- V71.7-r11 4 MiB Pre-Filled Direct-Lookup 64x64x256 YCbCr LUT Builder ---- */
+
+typedef struct {
+    const JpegCube *cube;
+    uint32_t       *table;
+    uint32_t        cr_offset;
+} DirectLutBuildJob;
+
+_Static_assert(sizeof(DirectLutBuildJob) <= V71R7_SMP_INLINE_CTX_BYTES,
+               "DirectLutBuildJob must fit in persistent heap V71r7SmpJob.ctx_storage");
+
+static void direct_lut_build_cb(void *arg, uint32_t cr_begin, uint32_t cr_end,
+                                unsigned worker_idx)
+{
+    (void)worker_idx;
+    if (v71r7_smp_is_pool_suspended()) {
+        return;
+    }
+    const DirectLutBuildJob *j = (const DirectLutBuildJob *)arg;
+    layer0_fill_direct_4mib(j->cube, j->table,
+                            j->cr_offset + cr_begin, j->cr_offset + cr_end);
+}
+
+int v71r7_lut_build_direct_4mib_rows(uint32_t *table_4mib, uint32_t expected_gen,
+                                     uint32_t first_cr, uint32_t end_cr, int use_smp)
+{
+    if (!table_4mib) {
+        return 0;
+    }
+    LutCoreCtx *ctx = lut_ctx_get();
+    if (!ctx || !rw_read_lock(ctx)) {
+        return 0;
+    }
+    if (!ctx->active || !ctx->active_cube) {
+        rw_read_unlock(ctx);
+        return 0;
+    }
+    if (expected_gen != 0u &&
+        __atomic_load_n(&ctx->generation, __ATOMIC_ACQUIRE) != expected_gen) {
+        rw_read_unlock(ctx);
+        return 0;
+    }
+    if (end_cr > 64u) {
+        end_cr = 64u;
+    }
+    if (first_cr >= end_cr) {
+        rw_read_unlock(ctx);
+        return 1;
+    }
+
+    uint32_t span = end_cr - first_cr;
+    int undrained_quar = 0;
+    if (use_smp && span >= 8u) {
+        DirectLutBuildJob job = {
+            .cube      = ctx->active_cube,
+            .table     = table_4mib,
+            .cr_offset = first_cr
+        };
+        unsigned hb_slot = (use_smp == 2) ? FX_Z8_HB_COUNT : FX_Z8_HB_REAR_STEP;
+        (void)v71r7_smp_ensure_started();
+        undrained_quar = v71r7_smp_run_stripes_copy(FX_Z8_LUT_HELPER_REAR, span, 4u,
+                                                    direct_lut_build_cb, &job, sizeof(job),
+                                                    hb_slot);
+    } else {
+        layer0_fill_direct_4mib(ctx->active_cube, table_4mib, first_cr, end_cr);
+    }
+
+    rw_read_unlock(ctx);
+    return undrained_quar ? -2 : 1;
+}
+
+int v71r7_lut_apply_nv12(uint8_t *y, uint8_t *uv, uint32_t width, uint32_t height,
+                         uint32_t y_stride, uint32_t uv_stride,
+                         uint32_t *cache_words_4mib, uint32_t *cache_gen_inout,
+                         int use_smp)
+{
+    return v71r7_lut_apply_nv12_rows(y, uv, width, height, y_stride, uv_stride,
+                                     cache_words_4mib, cache_gen_inout,
+                                     0u, height, use_smp);
+}
+
+/* ---- V71.7-r10 Warm-stp / stnp + Balanced 2-Core SMP (CPU2+CPU1) Plane Copy ---- */
+
+typedef struct {
+    uint8_t       *dst;
+    const uint8_t *src;
+    uint32_t       width;
+    int            do_dc_ivac;
+} CopyPlaneStripeJob;
+
+_Static_assert(sizeof(CopyPlaneStripeJob) <= V71R7_SMP_INLINE_CTX_BYTES,
+               "CopyPlaneStripeJob must fit in persistent heap V71r7SmpJob.ctx_storage");
+
+static void copy_plane_stripe_cb(void *arg, uint32_t row_begin, uint32_t row_end,
+                                 unsigned worker_idx)
+{
+    (void)worker_idx;
+    if (v71r7_smp_is_pool_suspended()) {
+        return;
+    }
+    const CopyPlaneStripeJob *j = (const CopyPlaneStripeJob *)arg;
+    size_t off = (size_t)row_begin * (size_t)j->width;
+    size_t len = (size_t)(row_end - row_begin) * (size_t)j->width;
+    layer0_copy_plane_neon(j->dst + off, j->src + off, len, j->do_dc_ivac);
+}
+
+void v71r7_copy_plane_smp(uint8_t *dst, const uint8_t *src,
+                          uint32_t width, uint32_t rows,
+                          int do_dc_ivac, int use_smp)
+{
+    if (!dst || !src || width == 0u || rows == 0u) {
+        return;
+    }
+    uint64_t total_bytes = (uint64_t)width * (uint64_t)rows;
+    int use_neon = v71r7_neon_sentinel_is_allowed();
+
+    if (use_smp && use_neon && rows >= 64u && total_bytes >= UINT64_C(131072) &&
+        (width & 63u) == 0u && (((uintptr_t)src | (uintptr_t)dst) & 63u) == 0u) {
+        CopyPlaneStripeJob job = {
+            .dst        = dst,
+            .src        = src,
+            .width      = width,
+            .do_dc_ivac = do_dc_ivac
+        };
+        /* V71.7-r13: 128-row stripes (64 when rows <= 128) enable dynamic work-stealing
+         * on 2 clean cores (CPU2+CPU1) so CPU1 preemption never stalls CPU2 on a giant
+         * half-plane stripe (4 stripes per 432-row EVF chunk, low barrier overhead). */
+        uint32_t stripe_rows = (rows <= 128u) ? 64u : 128u;
+        unsigned hb_slot = (use_smp == 2) ? FX_Z8_HB_COUNT : FX_Z8_HB_REAR_STEP;
+        (void)v71r7_smp_ensure_started();
+        (void)v71r7_smp_run_stripes_copy(FX_Z8_LUT_HELPER_REAR, rows, stripe_rows,
+                                         copy_plane_stripe_cb, &job, sizeof(job),
+                                         hb_slot);
+        return;
+    }
+
+    if (use_neon) {
+        layer0_copy_plane_neon(dst, src, (size_t)total_bytes, do_dc_ivac);
+    } else {
+#if !defined(V71R7_HOST_TEST) && defined(__aarch64__)
+        if (do_dc_ivac & 1) {
+            uintptr_t p = (uintptr_t)src & ~(uintptr_t)63u;
+            uintptr_t end_p = ((uintptr_t)src + (size_t)total_bytes + 63u) & ~(uintptr_t)63u;
+            for (; p < end_p; p += 64u) {
+                __asm__ volatile("dc ivac, %0" :: "r"(p) : "memory");
+            }
+            __asm__ volatile("dsb sy" ::: "memory");
+        }
+#endif
+        memcpy(dst, src, (size_t)total_bytes);
+    }
+}
+
+/* ---- V71.7-r7 528 KiB L2-Resident Pre-Baked 64x64x33 YCbCr 3D LUT (Host Test Only in r8) ---- */
+#ifdef V71R7_HOST_TEST
 
 typedef struct {
     const JpegCube *cube;
@@ -1040,6 +1236,7 @@ int v71r7_lut_apply_nv12_baked(uint8_t *y, uint8_t *uv, uint32_t width, uint32_t
     rw_read_unlock(ctx);
     return undrained_quar ? -2 : 1;
 }
+#endif /* V71R7_HOST_TEST */
 
 void v71r7_lut_runtime_get_stats(V71r7LutRuntimeStats *out)
 {

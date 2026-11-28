@@ -54,6 +54,14 @@ extern "C" {
 #define Z8_XM6_HDF_MODE_STILL_GENERAL   2U /* Force general WxH NV16/NV12 45.4MP path */
 #define Z8_XM6_HDF_MODE_LIVE_EVF_256_YC 3U /* Force 1280x{850,852,854,856} NV12 EVF fast path */
 
+/* Stage-3 fused Live flags in Z8Xm6HdfParams::fused_flags (V71.7-r12) */
+#define Z8_XM6_HDF_FLAG_FUSED_GTILE     0x01U /* Stage 3 apply 512x256 int8 Zf grain tile (twist=192) to output Y */
+#define Z8_XM6_HDF_FLAG_TEE_LBUF        0x02U /* Stage 3 dual-DMA NV12 output to tee_y / tee_c */
+#define Z8_XM6_HDF_FLAG_TEE_POST_GRAIN  0x04U /* With FUSED_GTILE+TEE_LBUF: 1=post-grain Y to tee_y, 0=clean pre-grain Y */
+#define Z8_XM6_HDF_GTILE_W              512U
+#define Z8_XM6_HDF_GTILE_H              256U
+#define Z8_XM6_HDF_GTILE_TWIST          192U
+
 /* Exact Z8 C3.11 ELF0 stock scratch capacities (zero extra ARM64 scratch allocation!) */
 #define Z8_XM6_HDF_IDM_ADDR             0x00008000U /* FW_APP_WORKBUF */
 #define Z8_XM6_HDF_IDM_BYTES            196608U     /* 192 KiB zero-wait IDM */
@@ -68,12 +76,12 @@ extern "C" {
  * On 64-bit host, plane_addr[i] carries the full 64-bit pointer seamlessly.
  */
 typedef struct {
-    uint64_t plane_addr[3]; /* +0x00, +0x08, +0x10: [0]=Y, [1]=CbCr, [2]=unused */
+    uint64_t plane_addr[3]; /* +0x00, +0x08, +0x10: [0]=Y, [1]=CbCr, [2]=tee_y (src) / tee_c (out) when TEE_LBUF */
     uint32_t roi_x;         /* +0x18: normally 0 */
     uint32_t roi_y;         /* +0x1c: normally 0 */
     int32_t  width;         /* +0x20: width in pixels (multiple of 4, <= 8256) */
     int32_t  height;        /* +0x24: height in rows (<= 8256) */
-    int32_t  stride[3];     /* +0x28, +0x2c, +0x30: row stride in bytes */
+    int32_t  stride[3];     /* +0x28, +0x2c, +0x30: row stride in bytes ([2]=tee_y/tee_c stride; <=0 -> width) */
     uint32_t format;        /* +0x34: Z8_XM6_FMT_NV16 (0x30) or Z8_XM6_FMT_NV12 (0x40) */
 } Z8Xm6ImageParam;
 
@@ -88,15 +96,16 @@ typedef struct {
     uint8_t         level;          /* +0x3c: 0=OFF, 1=WEAK, 2=MEDIUM, 3=STRONG */
     uint8_t         monochrome;     /* +0x3d: 0=color, 1=monochrome */
     uint8_t         mode;           /* +0x3e: Z8_XM6_HDF_MODE_* */
-    uint8_t         reserved_3f;    /* +0x3f: must be 0 */
+    uint8_t         fused_flags;    /* +0x3f: Z8_XM6_HDF_FLAG_* bitmask (0 = legacy HDF-only) */
     uint16_t        knee_q16;       /* +0x40: 0 = preset default (22528) */
     uint16_t        neutrality_q8;  /* +0x42: 0..256 (0xFFFF = default 96) */
     uint16_t        ev_gain_q8;     /* +0x44: 0 = default 256 (1.0x) */
     uint8_t         white[3];       /* +0x46..+0x48: WB white-point (0 -> 255) */
-    uint8_t         reserved_49[7]; /* +0x49..+0x4f: must be 0 */
-    uint64_t        ext_work_addr;  /* +0x50: 0 = use FW_EXT_WORKBUF (0x41930000) */
-    uint32_t        ext_work_bytes; /* +0x58: >= 524288 when ext_work_addr != 0 */
-    uint32_t        reserved_5c;    /* +0x5c: must be 0 */
+    uint8_t         reserved_49[3]; /* +0x49..+0x4b: must be 0 */
+    uint32_t        gtile_addr_hi;  /* +0x4c..+0x4f: upper 32 bits of gtile ptr (0 on 32-bit XM6) */
+    uint64_t        ext_work_addr;  /* +0x50..+0x57: 0 = use FW_EXT_WORKBUF (0x41930000) */
+    uint32_t        ext_work_bytes; /* +0x58..+0x5b: >= 524288 when ext_work_addr != 0 */
+    uint32_t        gtile_addr_lo;  /* +0x5c..+0x5f: 32-bit DSP IOMMU VA on XM6; lower 32 bits on 64-bit host */
 } Z8Xm6HdfParams;
 
 typedef Z8Xm6ImageParam Z8Xm6HdfOutParam;
@@ -109,6 +118,9 @@ typedef Z8Xm6HdfOutParam TRicohHdfOutputParam;
 typedef char z8_xm6_hdf_chk_img[(sizeof(Z8Xm6ImageParam) == 0x38U) ? 1 : -1];
 typedef char z8_xm6_hdf_chk_in[(sizeof(Z8Xm6HdfParams) == 0x60U) ? 1 : -1];
 typedef char z8_xm6_hdf_chk_out[(sizeof(Z8Xm6HdfOutParam) == 0x38U) ? 1 : -1];
+typedef char z8_xm6_hdf_chk_ff[(offsetof(Z8Xm6HdfParams, fused_flags) == 0x3fU) ? 1 : -1];
+typedef char z8_xm6_hdf_chk_ghi[(offsetof(Z8Xm6HdfParams, gtile_addr_hi) == 0x4cU) ? 1 : -1];
+typedef char z8_xm6_hdf_chk_glo[(offsetof(Z8Xm6HdfParams, gtile_addr_lo) == 0x5cU) ? 1 : -1];
 
 /* Explicit DMA abstraction (XM6_DMA_SIM / NikonDMA 1D & 2D adapter).
  * - Pass dma_ops == NULL for zero-overhead flat-memory memcpy (pure compute profiling).

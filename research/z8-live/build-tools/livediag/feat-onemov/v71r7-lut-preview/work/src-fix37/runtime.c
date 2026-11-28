@@ -1,10 +1,12 @@
 /* QEMU-only best-effort integration. Snapshot group A is an assumption on
  * hardware and an emulator-defined observable in this private QEMU build. */
+#include <string.h>
 #include "runtime.h"
 #include "ui/live_ui.h"
 #include "capture/native_capture.h"
 #include "codec/live_transaction.h"
 #include "codec/native_files.h"
+#include "codec/preview_writer.h"
 #include "filmsim_runtime.h"
 /* Frozen V70/V71 Wave5 EV_DIAG3 & close-diag telemetry hooks. */
 void live_encoder_diag_timings(const live_encoder *e,
@@ -14,73 +16,173 @@ uint32_t live_encoder_diag_close(const live_encoder *e);
 #define FN(a,t) ((t)(uintptr_t)(a))
 #define LOAD(p) __atomic_load_n((p),__ATOMIC_ACQUIRE)
 #define STORE(p,v) __atomic_store_n((p),(v),__ATOMIC_RELEASE)
-static struct live_runtime *state(void) {
+static __attribute__((noinline,minsize)) struct live_runtime *state(void) {
  struct live_runtime *r=live_ui_engine_get();
  return r && r->magic==LIVE_RUNTIME_MAGIC && r->size==sizeof(*r)?r:0;
 }
-static uint64_t now_us(void) {
- uint64_t n,f;__asm__ volatile("mrs %0,cntpct_el0; mrs %1,cntfrq_el0":"=r"(n),"=r"(f));
+__attribute__((minsize))
+struct live_cont_state *la_stream_cont(struct live_stream *s) {
+ if(!s)return 0;
+ struct live_runtime *r=(struct live_runtime *)((uint8_t *)s-offsetof(struct live_runtime,stream));
+ return LOAD(&r->cont);
+}
+static __attribute__((noinline,minsize)) struct live_cont_state *cont_enabled(const struct live_runtime *r) {
+ struct live_cont_state *cs=LOAD(&r->cont);
+ return live_cont_enabled(cs)?cs:0;
+}
+static __attribute__((noinline,minsize)) uint64_t now_us(void) {
+ uint64_t n,f;__asm__ volatile("isb; mrs %0,cntpct_el0; mrs %1,cntfrq_el0":"=r"(n),"=r"(f)::"memory");
  return f?n/f*1000000+(n%f)*1000000/f:0;
 }
+static __attribute__((noinline,minsize)) void rt_log(struct live_stream *s,uint64_t t,uint32_t type,uint32_t a,uint64_t b) {
+ live_log(s,t,type,a,b);
+}
+/* V71.7-r9: Load irq_timestamp BEFORE sampling now_us() (with isb) and treat
+ * t <= lv as fresh (0 us age). Reading now_us() before LOAD(irq_timestamp)
+ * allowed a concurrent C0 IRQ or CPU0 preemption to make lv > t, falsely
+ * evaluating lv_on=0 and tearing down/restarting the warm audio ring. */
+static __attribute__((noinline,minsize)) int live_lv_active(const struct live_runtime *r,uint64_t *now_out) {
+ uint64_t lv=LOAD(&r->capture.irq_timestamp);
+ uint64_t t=now_us();
+ if(now_out)*now_out=t;
+ return lv!=0u && (t<=lv || t-lv<UINT64_C(1500000));
+}
+__attribute__((minsize))
 void live_requested_set(uint32_t on) {
  struct live_runtime *r=state();if(!r)return;
  STORE(&r->requested,!!on);la_request(&r->capture,!!on);
  if(on && r->stream.tune.audio)STORE(&r->audio_warm,1u);
 }
-/* V71: 1 while Live post-roll (job==1) is collecting the 1.5 s post-shutter window. */
+/* V71.7-r8/r13: 1 from full shutter press through active Live post-roll(s).
+ * Model 2A drops review_gate==2u delay while still deferring FilmSim photo0
+ * across all overlapping active post-rolls and queued presses. */
+__attribute__((minsize))
 int live_runtime_post_roll_active(void) {
  struct live_runtime *r=state();
- return r && LOAD(&r->stream.job)==1u;
+ if(!r)return 0;
+ struct live_cont_state *cs=cont_enabled(r);
+ if(cs) {
+  return live_cont_post_rolls(cs)>0u ||
+         LOAD(&cs->press_head)!=LOAD(&cs->press_tail) ||
+         LOAD(&r->review_gate)==1u;
+ }
+ return LOAD(&r->stream.job)==1u ||
+        LOAD(&r->capture.press_mailbox)!=0u ||
+        LOAD(&r->review_gate)!=0u;
 }
+static __attribute__((noinline,minsize)) int live_ready_for_shutter(
+ const struct live_runtime *r,const struct live_cont_state *raw_cs,
+ const struct live_cont_state *cs,uint32_t phase) {
+ if(!LOAD(&r->requested) || LOAD(&r->shutdown) || LOAD(&r->standby_pause) ||
+    LOAD(&r->crumb_pad) || LOAD(&r->audio_warm) ||
+    (phase!=LA_READY && phase!=LA_WARM))
+  return 0;
+ if(cs)return live_cont_can_accept(cs);
+ return LOAD(&r->capture.requested)!=0u &&
+        !(raw_cs && (LOAD(&raw_cs->active_tier)-1u)<=1u) &&
+        !LOAD(&r->stream.job) && !LOAD(&r->review_gate) &&
+        !LOAD(&r->capture.press_mailbox) &&
+        !(LIVE_TWIN->magic==LIVE_TWIN_MAGIC && LOAD(&LIVE_TWIN->state)==2u);
+}
+__attribute__((minsize))
 uint32_t live_status(void) {
  struct live_runtime *r=state();if(!r)return LIVE_ERROR;
  uint32_t p=LOAD(&r->capture.phase),v=LOAD(&r->requested)?LIVE_REQUESTED:0;
- if(!LOAD(&r->audio_warm)) {
+ struct live_cont_state *raw_cs=LOAD(&r->cont);
+ struct live_cont_state *cs=live_cont_enabled(raw_cs)?raw_cs:0;
+ if(live_ready_for_shutter(r,raw_cs,cs,p)) {
   if(p==LA_READY)v|=LIVE_READY;
   if(p==LA_WARM)v|=LIVE_WARM;
   v|=(LOAD(&r->ch2_pad)&15u)<<LIVE_PROGRESS_SHIFT;
- } else if(!r->audio_error && r->audio.active) {
-  /* V71.3: show filling 0..11 ring during healthy warm-up; stay 0 on audio error. */
+ } else if(!LOAD(&r->shutdown) && !LOAD(&r->standby_pause) && !LOAD(&r->crumb_pad) &&
+           !(cs && LOAD(&cs->power_abort)) &&
+           (!LOAD(&r->audio_warm) || (!r->audio_error && r->audio.active))) {
+  /* V71.3/V71.7-r17: show filling 0..11 ring when not ready; NEVER 12u so icon never draws Ready. */
   uint32_t prog=LOAD(&r->ch2_pad)&15u;
   if(prog>11u)prog=11u;
   v|=prog<<LIVE_PROGRESS_SHIFT;
  }
- if(p==LA_POST || p==LA_FROZEN || p==LA_ENCODING ||
+ if(p==LA_POST || (p==LA_FROZEN && LOAD(&r->stream.job)!=4u) || p==LA_ENCODING ||
+    (!cs && LOAD(&r->capture.press_mailbox)!=0u) ||
+    (cs && live_cont_has_work(cs)) ||
     (LIVE_TWIN->magic==LIVE_TWIN_MAGIC && LOAD(&LIVE_TWIN->state)==2u))v|=LIVE_BUSY;
  if(LOAD(&r->task_error) || p==LA_FAILED)v|=LIVE_ERROR;
  return v;
 }
+__attribute__((minsize))
 void live_runtime_event(uint32_t event) {
  struct live_runtime *r=state();if(!r)return;
+ struct live_cont_state *cs=LOAD(&r->cont);
+ /* v71.7-r13/r17: ev=14 (BSSendPowerDownDone) aborts multi-job backlog cleanly without
+  * latching irreversible shutdown; ev=8 is a non-blocking no-op (standby_pause stays set
+  * until ev=15 calls live_runtime_standby_resume()). */
+ if(event==14u){
+  if(cs)STORE(&cs->power_abort,1u);
+  if(live_stream_abort_pending_job(&r->stream))
+   rt_log(&r->stream,now_us(),EV_MUX_ABORT,14u,0);
+  return;
+ }
+ if(event==8u)return;
+ if(event==15u){if(cs)STORE(&cs->power_abort,0u);return;}
  /* v71.6/v71.7 hotfix: ev=16 (BSWaitEnableSuspend) fires during normal cold boot
   * NonReleasePhase (~1.75s on real Z8) — NEVER latch shutdown or stop FilmSim! */
- if(event==24u){live_requested_set(0);__atomic_add_fetch(&r->card_epoch,1,__ATOMIC_RELAXED);la_cancel(&r->capture);filmsim_runtime_on_card_change();}
+ if(event==24u){
+  live_requested_set(0);
+  (void)live_stream_abort_pending_job(&r->stream);
+  __atomic_add_fetch(&r->card_epoch,1,__ATOMIC_RELAXED);
+  la_cancel(&r->capture);filmsim_runtime_on_card_change();
+ }
 }
+__attribute__((minsize))
 void live_irq_notify(uint32_t event,uint64_t status) {
  struct live_runtime *r=state();if(r)la_irq_signal(&r->capture,event,status,now_us());
 }
+static __attribute__((noinline,minsize)) void live_press_notify_cont(struct live_runtime *r,struct live_cont_state *cs,uint64_t now) {
+ if(!live_ready_for_shutter(r,cs,cs,LOAD(&r->capture.phase))) {
+  r->stream.ignored_presses++;return;
+ }
+ uint32_t prev_rg=__atomic_exchange_n(&r->review_gate,1u,__ATOMIC_ACQ_REL);
+ uint32_t floor=LOAD(&r->ticket_generation);
+ if(live_cont_press_push(cs,now,floor,LOAD(&r->capture.cancel_epoch))) {
+  uint64_t z=0u;
+  (void)__atomic_compare_exchange_n(&r->capture.press_mailbox,&z,now,0,__ATOMIC_RELEASE,__ATOMIC_RELAXED);
+  STORE(&r->press_ticket_floor,floor);
+  STORE(&r->review_gate,2u);
+ } else {
+  STORE(&r->review_gate,prev_rg?2u:0u);
+  r->stream.ignored_presses++;
+ }
+}
+__attribute__((minsize))
 void live_press_notify(void) {
- struct live_runtime *r=state();if(!r||!livephoto_is_module_loaded())return;
+ struct live_runtime *r=state();
+ if(!r||!livephoto_is_module_loaded())return;
  live_shutter_diag(0u,0u);
  __atomic_add_fetch(&r->full_presses,1,__ATOMIC_RELAXED);
- live_log(&r->stream,now_us(),EV_PRESS,LOAD(&r->capture.phase),LOAD(&r->stream.job));
- if(LOAD(&r->audio_warm) || LOAD(&r->stream.job) ||
-    (LIVE_TWIN->magic==LIVE_TWIN_MAGIC && LOAD(&LIVE_TWIN->state)==2u) ||
-    (LOAD(&r->capture.phase)!=LA_READY && LOAD(&r->capture.phase)!=LA_WARM)){r->stream.ignored_presses++;return;}
+ uint64_t now=now_us();
+ uint32_t phase=LOAD(&r->capture.phase);
+ rt_log(&r->stream,now,EV_PRESS,phase,LOAD(&r->stream.job));
+ struct live_cont_state *raw_cs=LOAD(&r->cont);
+ if(live_cont_enabled(raw_cs)){live_press_notify_cont(r,raw_cs,now);return;}
+ if(!live_ready_for_shutter(r,raw_cs,0,phase)){r->stream.ignored_presses++;return;}
  /* Publish the review gate before the press mailbox. ARMING cannot be
   * cleared by the worker, including its exchange(mailbox,0)->job1 gap. */
  uint32_t idle=0;
  if(!__atomic_compare_exchange_n(&r->review_gate,&idle,1u,0,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE)){
   r->stream.ignored_presses++;return;
  }
- if(la_full_press(&r->capture,now_us())){
+ if(la_full_press(&r->capture,now)){
   STORE(&r->press_ticket_floor,LOAD(&r->ticket_generation));
   STORE(&r->review_gate,2u);
- }else STORE(&r->review_gate,0u);
+ }else{
+  STORE(&r->review_gate,0u);
+  r->stream.ignored_presses++;
+ }
 }
 /* Only the native auto-review slot1c consumer at 0x40407f84 is redirected here.
  * Leave Nikon's pending flag and payload untouched while our post-roll is
  * still being collected. Manual playback transitions never use this hook. */
+__attribute__((minsize))
 uint32_t live_review_pop(uint32_t slot,void **payload) {
  struct live_runtime *r=state();
  if(slot==0x1cu && r && LOAD(&r->review_gate)){
@@ -92,26 +194,33 @@ uint32_t live_review_pop(uint32_t slot,void **payload) {
 /* Sole Live worker, after stream_step and clip_audio. A frozen video still
  * awaiting its final PCM must not lose RX to the native picture-review view.
  * Rejected/cancelled/failed clips also release review through this path. */
-static __attribute__((noinline)) void live_review_step(struct live_runtime *r) {
- if(LOAD(&r->review_gate)!=2u || LOAD(&r->capture.press_mailbox) ||
-    LOAD(&r->stream.job)==1u || LOAD(&r->audio_phase)==1u)return;
+static __attribute__((noinline,minsize)) void live_review_step(struct live_runtime *r) {
+ struct live_cont_state *cs=cont_enabled(r);
+ if(cs) {
+  if(LOAD(&r->review_gate)!=2u ||
+     LOAD(&cs->press_head)!=LOAD(&cs->press_tail) ||
+     live_cont_post_rolls(cs)>0u)return;
+ } else {
+  if(LOAD(&r->review_gate)!=2u || LOAD(&r->capture.press_mailbox) ||
+     LOAD(&r->stream.job)==1u || LOAD(&r->audio_phase)==1u)return;
+ }
  uint32_t active=2u;
  (void)__atomic_compare_exchange_n(&r->review_gate,&active,0u,0,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE);
 }
-static void live_try_encode(struct live_runtime *r);
+static int live_try_encode(struct live_runtime *r);
 static void live_twin_step(struct live_runtime *r);
-static void crumb(struct live_runtime *r,uint64_t t,uint32_t type,uint32_t a,uint64_t b);
+static __attribute__((noinline,minsize)) void crumb(struct live_runtime *r,uint64_t t,uint32_t type,uint32_t a,uint64_t b);
 /* Same current-view ABI as the playback module: native getters 40393f6c /
  * 40393f28 read +54 / +d0. View 2 owns both stock playback and REC preview.
  * Do not wait for Wave5 bring-up to stop the microphone: REC never calls it. */
-static int live_playback_view(void) {
+static __attribute__((noinline,minsize)) int live_playback_view(void) {
  uintptr_t p=*(volatile uintptr_t *)(uintptr_t)UINT64_C(0xa032280c8);
  if((p&7u) || p<UINT64_C(0xa00000000) || p>UINT64_C(0xa40000000)-0x110u)return 0;
  return *(volatile uint32_t *)(p+0x54u)==2u;
 }
 /* Optional FilmSim class-0x24 coordination (enabled when linked with FilmSim). */
 #ifndef LIVE_FILMSIM_POOL_HOOKS
-#define filmsim_runtime_pool_suspend() ((void)0)
+#define filmsim_runtime_pool_suspend() (0u)
 #define filmsim_runtime_pool_resume()  ((void)0)
 #endif
 /* Stock Wave5 bring-up hook (0x402f2d58), caller task: give Wave5 back to movie/playback.
@@ -128,7 +237,7 @@ void live_w5_bringup_notify(uint32_t client) {
   crumb(r,now_us(),EV_W5,client,wb);
  }
  if(client==4u)return;
- filmsim_runtime_pool_suspend();
+ (void)filmsim_runtime_pool_suspend();
  /* Keep a second stock caller from retaining a pointer into the pool that the
   * first caller is about to free. This lock is cached runtime RAM, not W5 pool RAM. */
  uint32_t unlocked=0u;uint64_t lock_t=now_us();
@@ -148,7 +257,7 @@ void live_w5_bringup_notify(uint32_t client) {
  uint64_t loops0=LOAD(&r->stream.diag.loops);
  STORE(&r->crumb_pad,2u);
  if(live_stream_abort_pending_job(&r->stream))
-  live_log(&r->stream,now_us(),EV_MUX_ABORT,client,2u);
+  rt_log(&r->stream,now_us(),EV_MUX_ABORT,client,2u);
  live_encoder_preempt(&r->stream.encoder,client);
  uint64_t t0=now_us();
  while(LOAD(&r->task_started) && LOAD(&r->crumb_pad)==2u && now_us()-t0<3000000u)
@@ -182,11 +291,14 @@ void live_w5_bringup_notify(uint32_t client) {
  STORE(&r->stock_handoff_lock,0u);
 }
 static __attribute__((section(".live_extra"),noinline,minsize)) void live_handoff_if_pool(uint32_t tag) {
- filmsim_runtime_pool_suspend();
+ uint32_t prc=filmsim_runtime_pool_suspend();
  struct live_runtime *r=state();
  if(!r)return;
+ if(prc!=0u)crumb(r,now_us(),EV_MODE,6u,((uint64_t)tag<<32)|prc);
+ struct live_cont_state *cs=LOAD(&r->cont);
  if(live_encoder_has_pool(&r->stream.encoder) ||
     r->capture.descriptor || r->stream.fr_desc || LOAD(&r->stream.job) ||
+    live_cont_has_work(cs) ||
     (LIVE_TWIN->magic==LIVE_TWIN_MAGIC && LOAD(&LIVE_TWIN->state)==2u)){
   r->w5_mirror.handoffs++;
   live_w5_bringup_notify(tag);
@@ -198,32 +310,29 @@ static __attribute__((section(".live_extra"),noinline,minsize)) void live_handof
   (void)__atomic_compare_exchange_n(&r->crumb_pad,&expected,1u,0,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE);
  }
 }
-/* v69/v71.3 HangFix Layer 1 + 1B: layout 0 -> non-0 switch (0x40f7a4bc / 0x40f7679c /
- * 0x407c5f60 / 0x40712808) AND PBPRCMXM Command 46 layout 0 subflag 0 -> 1 subpool carve
- * (0x407c5ed8, carving 646.81 MiB subpools 0x5a,0x5c..0x5f out of Class 0x24). Strictly
- * gated on BE_LV active-channel bitmask 0xa03b71788 == 0 so Photo LV is never touched. */
+/* v69/v71.3/v71.7-r17 HangFix Layer 1 + 1B: layout 0 -> non-0 switch (gated on BE_LV == 0)
+ * AND PBPRCMXM Command 46 layout 0 subflag 0 -> 1 subpool carve (allowed even if BE_LV != 0
+ * to close the rapid burst -> Playback teardown race). */
 __attribute__((section(".live_extra"),minsize,noinline))
 uint32_t live_layout_switch_wrap(const void *req) {
- if(req &&
-    *(volatile uint32_t *)(uintptr_t)UINT64_C(0xa03f31a68)==0u &&
-    *(volatile uint32_t *)(uintptr_t)UINT64_C(0xa03b71788)==0u) {
+ if(req && *(volatile uint32_t *)(uintptr_t)UINT64_C(0xa03f31a68)==0u) {
   uint32_t new_layout=*(const uint32_t *)req;
   uint8_t new_sub=((const uint8_t *)req)[4];
   uint8_t cur_sub=*(volatile uint8_t *)(uintptr_t)UINT64_C(0xa03f31a6c);
-  if(new_layout!=0u || (new_sub!=0u && cur_sub==0u))
+  if((new_sub!=0u && cur_sub==0u) ||
+     (new_layout!=0u && *(volatile uint32_t *)(uintptr_t)UINT64_C(0xa03b71788)==0u))
    live_handoff_if_pool(0xfeu);
  }
  return FN(0x410463e4,uint32_t (*)(const void *))(req);
 }
-/* v71.5 HangFix Layer 1C: 0x40f81680 (BL 0x41046ef8 -> 0x41045e08) carves 647.55 MiB
- * subpools 0x5a..0x5f directly from Class 0x24 bypassing 0x410463e4. Placed in .text
- * (live_primary has >5 KiB free; .live_extra is tight). */
+/* v71.5/v71.7-r17 HangFix Layer 1C: 0x40f81680 (BL 0x41046ef8 -> 0x41045e08) carves 647.55 MiB
+ * subpools 0x5a..0x5f directly from Class 0x24 bypassing 0x410463e4 (unconditional on BE_LV
+ * so rapid burst -> Playback cannot race BE_LV teardown). */
 uint32_t live_subpool_carve_wrap(void);
 __attribute__((noinline,minsize))
 uint32_t live_subpool_carve_wrap(void) {
  if(*(volatile uint32_t *)(uintptr_t)UINT64_C(0xa03f31a68)==0u &&
-    *(volatile uint8_t *)(uintptr_t)UINT64_C(0xa03f31a6c)==0u &&
-    *(volatile uint32_t *)(uintptr_t)UINT64_C(0xa03b71788)==0u)
+    *(volatile uint8_t *)(uintptr_t)UINT64_C(0xa03f31a6c)==0u)
   live_handoff_if_pool(0xfbu);
  return FN(0x41046ef8,uint32_t (*)(void))();
 }
@@ -257,7 +366,9 @@ void live_prores_bringup_notify(void) { live_handoff_if_pool(0xfcu); }
 /* Both paths release worker-owned capture/audio storage before acknowledgement
  * or resume. The retained Wave5 pool is separate from these descriptors. */
 static __attribute__((noinline,minsize)) int live_stock_buffers_quiet(const struct live_runtime *r) {
+ const struct live_cont_state *cs=LOAD(&r->cont);
  return !r->capture.descriptor && !r->stream.fr_desc && !LOAD(&r->stream.job) &&
+        (!cs || (!live_cont_has_work(cs) && !LOAD(&cs->audio_pin))) &&
         !(LIVE_TWIN->magic==LIVE_TWIN_MAGIC && LOAD(&LIVE_TWIN->state)==2u) &&
         !r->audio.active && !r->audio.descriptor && LOAD(&r->audio_z8.phase)==LAZ8_IDLE &&
         !LOAD(&r->shutter.phase);
@@ -276,7 +387,7 @@ static __attribute__((minsize)) uint32_t live_stock_hold(struct live_runtime *r,
   if(playback)STORE(&r->vpad,(uint32_t)(tn/1000u));
   else if(photo && !*(volatile uint32_t *)(uintptr_t)UINT64_C(0xa03f31a68) &&
           !*(volatile uint8_t *)(uintptr_t)UINT64_C(0xa03f31a6c) &&
-          !LOAD(&r->shutdown) && live_stock_buffers_quiet(r)){
+          !LOAD(&r->shutdown) && !LOAD(&r->standby_pause) && live_stock_buffers_quiet(r)){
    /* This lock also excludes a stock hook disposing the published W5 pool.
     * Ordinary REC uses software preview and retains its existing native W5
     * instance. A native codec caller still requires preempt/dispose (hold=2). */
@@ -317,15 +428,27 @@ static void live_stock_release_ack(struct live_runtime *r) {
 struct live_audio_z8 *live_audio_z8_context(void) {
  struct live_runtime *r=state();return r?&r->audio_z8:0;
 }
+static __attribute__((noinline,minsize)) void rt_copy(void *d,const void *s,size_t n){live_fast_copy(d,s,n);}
+static __attribute__((noinline,minsize)) void rt_audio_err(struct live_runtime *r,int e,uint64_t now){
+ uint32_t tries=(r->audio_error>>8)+1u;if(tries>255u)tries=255u;
+ r->audio_error=((uint32_t)(-e)&0xffu)|(tries<<8);r->audio_retry_us=now+200000u;
+}
 /* Worker task only. Full-duplex audio follows the video clip without pausing
  * RX during shutter TX: mark at press, freeze [clip_start, clip_end) once
  * video froze, release after mux. Any audio failure leaves the clip video-only. */
-static __attribute__((noinline)) void live_audio_step(struct live_runtime *r,int want,uint64_t now) {
+static __attribute__((noinline,minsize)) void live_audio_step(struct live_runtime *r,int want,uint64_t now) {
  struct live_audio *a=&r->audio;
+ struct live_cont_state *raw_cs=LOAD(&r->cont),*cs=cont_enabled(r);
  uint32_t job=LOAD(&r->stream.job),phase=LOAD(&r->audio_phase);
  if(live_shutter_step(r,want,now))goto clip_audio;
  if(!want || (!r->stream.tune.soft_cancel && la_cancelled(&r->capture)) || (a->active && (LOAD(&a->cancelled) || r->audio_error))) {
-  int hard_cancel=LOAD(&r->shutdown)||(a->active&&(LOAD(&a->cancelled)||r->audio_error))||(!r->stream.tune.soft_cancel&&la_cancelled(&r->capture));
+  if(raw_cs && LOAD(&raw_cs->audio_pin))return;
+  if(cs) {
+   live_audio_cancel(a);
+   if(a->active)live_audio_stop(a);
+   STORE(&r->audio_phase,0);return;
+  }
+  int hard_cancel=LOAD(&r->shutdown)||LOAD(&r->standby_pause)||(a->active&&(LOAD(&a->cancelled)||r->audio_error))||(!r->stream.tune.soft_cancel&&la_cancelled(&r->capture));
   if(!hard_cancel && job==2u && phase==1u) {
    struct live_audio_window w={r->stream.clip_start,r->stream.clip_end};
    struct live_audio_info info;uint32_t got=0;
@@ -342,21 +465,21 @@ static __attribute__((noinline)) void live_audio_step(struct live_runtime *r,int
  if(!a->active) {
   if(now<r->audio_retry_us)return;
   int e=live_audio_start(a);
-  if(e){
-   uint32_t tries=(r->audio_error>>8)+1u;if(tries>255u)tries=255u;
-   r->audio_error=((uint32_t)(-e)&0xffu)|(tries<<8);r->audio_retry_us=now+200000u;return;
-  }
+  if(e){rt_audio_err(r,e,now);return;}
   r->audio_starts++;r->audio_error=0;
  }
  int e=live_audio_z8_poll(a,&r->audio_z8);
  if(e && e!=LAUDIO_GAP){
-  uint32_t tries=(r->audio_error>>8)+1u;if(tries>255u)tries=255u;
-  r->audio_error=((uint32_t)(-e)&0xffu)|(tries<<8);r->audio_retry_us=now+200000u;
-  if(!LOAD(&r->shutter.phase))live_audio_stop(a);
+  rt_audio_err(r,e,now);
+  if(!LOAD(&r->shutter.phase) && (!raw_cs || !LOAD(&raw_cs->audio_pin)))live_audio_stop(a);
   return;
  }
  if(r->audio_z8.unmuted)r->audio_error=0;
  clip_audio:
+ if(cs){
+  if(!job && phase){live_audio_thaw(a);STORE(&r->audio_phase,0);}
+  return; /* Model 2A: 24 s ring runs continuously, never freezes or thaws. */
+ }
  if(job==1u && !phase)
   STORE(&r->audio_phase,live_audio_mark(a,r->stream.clip_press)?3u:1u);
  else if(job==2u && phase==1u) {
@@ -364,7 +487,8 @@ static __attribute__((noinline)) void live_audio_step(struct live_runtime *r,int
   int f=live_audio_freeze(a,w);
   if(f==LAUDIO_GAP){
    uint64_t lo=(w.begin_us/1000000u)*LIVE_AUDIO_RATE+(w.begin_us%1000000u)*LIVE_AUDIO_RATE/1000000u+(w.begin_us%125u!=0u);
-   if(a->first_index>lo || now>r->stream.clip_end+400000u)f=live_audio_freeze_best(a,w);
+   uint64_t hi=(w.end_us/1000000u)*LIVE_AUDIO_RATE+(w.end_us%1000000u)*LIVE_AUDIO_RATE/1000000u+(w.end_us%125u!=0u);
+   if((a->first_index>lo && a->next_index>=hi) || now>r->stream.clip_end+400000u)f=live_audio_freeze_best(a,w);
   }
   struct live_audio_info info;uint32_t got=0;
   if(!f && !live_audio_get(a,0,0,0,&got,&info) && info.frames){r->audio_info=info;STORE(&r->audio_phase,2u);}
@@ -374,29 +498,58 @@ static __attribute__((noinline)) void live_audio_step(struct live_runtime *r,int
  else if((job==0u||job==4u) && phase){live_audio_thaw(a);STORE(&r->audio_phase,0);}
 }
 /* Worker-only, published to the UI/press hook. Duplex TX does not suspend RX
- * readiness/error observation. Keep Preparing during brief startup retries. */
-static __attribute__((noinline)) void live_audio_ready_step(struct live_runtime *r,uint64_t now) {
+ * readiness/error observation. Keep Preparing during brief startup retries.
+ * V71.7-r9/r13: Match live_stream_step's exact clip_start selection (full window_us
+ * first; short_start earliest IDR only when video ring is < window_us). */
+static __attribute__((noinline,minsize)) void live_audio_ready_step(struct live_runtime *r,uint64_t now) {
  uint32_t warm=0;struct live_audio *a=&r->audio;
+ struct live_cont_state *cs=cont_enabled(r);
  if(r->stream.tune.audio && LOAD(&r->requested) && (a->active || (a->ops.verified_photo_backend && (r->audio_error>>8)<15u) || !r->audio_error)) {
-  unsigned start;warm=1;
-  uint64_t need=r->stream.tune.short_start?LIVE_WARM_US:r->stream.tune.window_us;
-  if(!r->audio_error && r->audio_z8.unmuted && now>=need &&
-     !au_ring_find_start(&r->stream.ring,now-need,&start)) {
-   uint64_t begin=r->stream.ring.entries[(r->stream.ring.head+start)%AU_RING_SLOTS].pts;
-   warm=!live_audio_covers(a,begin,now,2u*LAZ8_BLOCK_US);
+  int found=0;uint64_t begin=0u;warm=1;
+  uint64_t W=r->stream.tune.window_us;
+  if(!r->audio_error && r->audio_z8.unmuted) {
+   if(cs) {
+    uint64_t seq=0u;
+    if(now>=W && !cont_ring_find_start(&cs->ring,now-W,&seq))found=1;
+    else if(r->stream.tune.short_start && now>=LIVE_WARM_US &&
+            !cont_ring_find_start(&cs->ring,now-LIVE_WARM_US,&seq)) {
+     found=!cont_ring_find_earliest_idr(&cs->ring,now,&seq);
+    }
+    if(found)begin=cont_ring_entry(&cs->ring,seq)->pts;
+   } else {
+    unsigned start=0;
+    if(now>=W && !au_ring_find_start(&r->stream.ring,now-W,&start))found=1;
+    else if(r->stream.tune.short_start && now>=LIVE_WARM_US &&
+            !au_ring_find_start(&r->stream.ring,now-LIVE_WARM_US,&start)) {
+     found=!live_au_ring_earliest_idr(&r->stream.ring,now,&start);
+    }
+    if(found)begin=r->stream.ring.entries[(r->stream.ring.head+start)%AU_RING_SLOTS].pts;
+   }
+   if(found)warm=!live_audio_covers(a,begin,now,2u*LAZ8_BLOCK_US);
   }
  }
  STORE(&r->audio_warm,warm);
 }
-static int live_audio_ticket_get(void *ctx,uint32_t off,int16_t *out,uint32_t cap,uint32_t *got) {
+static __attribute__((noinline,minsize)) void live_audio_gain12(int16_t *out,uint32_t frames) {
+ for(uint32_t i=0;i<frames*LIVE_AUDIO_CHANNELS;i++){
+  int32_t s=(int32_t)out[i]*4;out[i]=(int16_t)(s>32767?32767:s<-32768?-32768:s);
+ }
+}
+static __attribute__((minsize)) int live_audio_ticket_get(void *ctx,uint32_t off,int16_t *out,uint32_t cap,uint32_t *got) {
  struct live_runtime *r=ctx;struct live_audio_info info;
  int e=live_audio_get(&r->audio,off,out,cap,got,&info);
- /* got is a count of stereo frames, not int16_t samples. Apply the v28
-  * +12 dB gain to both channels throughout the complete returned block. */
- if(!e&&got)for(uint32_t i=0;i<*got*LIVE_AUDIO_CHANNELS;i++){int32_t s=(int32_t)out[i]*4;out[i]=(int16_t)(s>32767?32767:s<-32768?-32768:s);} /* v50 */
+ if(!e&&got)live_audio_gain12(out,*got);
  return e;
 }
-static size_t live_audio_ticket_trak(void *ctx,uint8_t *out,size_t cap,uint64_t at) {
+static __attribute__((minsize)) int live_audio_cont_get(void *ctx,uint32_t off,int16_t *out,uint32_t cap,uint32_t *got) {
+ struct live_runtime *r=ctx;struct live_cont_state *cs=LOAD(&r->cont);
+ if(!cs)return -1;
+ int e=live_audio_read_continuous(&r->audio,cs->mux_audio_first_idx,cs->mux_audio_frames,
+                                  off,out,cap,got,&r->audio_z8.resume_bridge,cs->mux_audio_epoch);
+ if(!e&&got)live_audio_gain12(out,*got);
+ return e;
+}
+static __attribute__((minsize)) size_t live_audio_ticket_trak(void *ctx,uint8_t *out,size_t cap,uint64_t at) {
  struct live_runtime *r=ctx;
  return live_audio_mov_trak(out,cap,&r->audio_info,3,1000000,at);
 }
@@ -409,8 +562,8 @@ static char log_drive(void){return CARD_SLOT_MAGIC==0x314c5343u&&CARD_SLOT_DRIVE
 static void on_drive(char *p,const char *s){p[0]=log_drive();unsigned i=1;while(s[i]){p[i]=s[i];i++;}p[i]=0;}
 #define LIVE_LOG_PATH_A "A:\\LIVEDATA\\LIVELOG.BIN"
 #define LIVE_PREV_PATH_A "A:\\LIVEDATA\\LIVEPREV.BIN"
-static void crumb(struct live_runtime *r,uint64_t t,uint32_t type,uint32_t a,uint64_t b){
- live_log(&r->stream,t,type,a,b);uint32_t i=__atomic_fetch_add(&r->crumb_head,1,__ATOMIC_RELAXED)%32u;r->crumbs[i]=(struct live_ev){t,type,a,b};}
+static __attribute__((noinline,minsize)) void crumb(struct live_runtime *r,uint64_t t,uint32_t type,uint32_t a,uint64_t b){
+ rt_log(&r->stream,t,type,a,b);uint32_t i=__atomic_fetch_add(&r->crumb_head,1,__ATOMIC_RELAXED)%32u;r->crumbs[i]=(struct live_ev){t,type,a,b};}
 
 /* Passive shutter evidence: RAM reads + existing crumbs only. Native sound
  * decisions and arguments are untouched; card I/O stays in log_step's worker.
@@ -431,8 +584,10 @@ void live_shutter_diag(uint32_t point,uint32_t incoming){
  crumb(r,now_us(),60u,a,b);
 }
 
+__attribute__((minsize))
 void live_runtime_ui_event(uint32_t event){struct live_runtime *r=state();if(r)crumb(r,now_us(),EV_UI,event,0);}
 /* UI task, event 7 with USB attached: the worker parks the boot flag; wait for it (bounded). */
+__attribute__((minsize))
 int live_runtime_flag_park(int park){
  struct live_runtime *r=state();if(!r||!LOAD(&r->task_started))return -1;
  STORE(&r->flag_req,park?1u:3u);
@@ -443,31 +598,80 @@ static __attribute__((noinline,minsize)) void log_step(struct live_runtime *r,ui
 static __attribute__((noinline,minsize)) void flag_step(struct live_runtime *r,uint64_t now){
  uint32_t q=LOAD(&r->flag_req);
  if(q==3 && !r->flag_n){STORE(&r->flag_req,0);return;}
- if(q!=1 && q!=3 && !(q==2 && r->flag_n && now-r->flag_t>10000000u))return;
+ if(q==3 && LOAD(&r->standby_pause))return;
+ if(q!=1 && q!=3 && !(q==2 && r->flag_n && live_ui_usb_attached() && !LOAD(&r->standby_pause) && now>r->flag_t && now-r->flag_t>10000000u))return;
  live_native_file_context fc={.user=r};live_file_ops f;live_native_file_ops(&f,&fc);int fd=-1;size_t got=0;
+ char flag_path[32];on_drive(flag_path,LIVE_FLAG_PATH);
  if(q==1){
   if(!r->flag_n){
-   if(!f.open_read(f.opaque,LIVE_FLAG_PATH,&fd)){
+   if(!f.open_read(f.opaque,flag_path,&fd)){
     if(f.read(f.opaque,fd,r->flag_buf,sizeof r->flag_buf,&got))got=0;f.close(f.opaque,fd);
-    if(got && got<sizeof r->flag_buf && !f.remove_owned(f.opaque,LIVE_FLAG_PATH)){r->flag_n=(uint32_t)got;r->flag_parks++;}
+    if(got && got<sizeof r->flag_buf && !f.remove_owned(f.opaque,flag_path)){r->flag_n=(uint32_t)got;r->flag_parks++;}
     else r->flag_err++;
    }
   }
   r->flag_t=now;crumb(r,now,EV_FLAG,1,r->flag_n);if(livephoto_is_module_loaded())log_step(r,now,1);STORE(&r->flag_req,2);return;
  }
- /* Restore parked BOOT-Z8.FLAG on ev=8/15 (q==3) or 10 s after ev=7 (USB standby). */
+ /* Restore parked BOOT-Z8.FLAG on ev=15 (q==3) or 10 s after ev=7 (USB attached & unpaused). */
  uint32_t ok=0;size_t w=0;
- if(!f.create_exclusive(f.opaque,LIVE_FLAG_PATH,&fd)){ok=!f.write(f.opaque,fd,r->flag_buf,r->flag_n,&w)&&w==r->flag_n;if(f.close(f.opaque,fd))ok=0;}
+ if(!f.create_exclusive(f.opaque,flag_path,&fd)){ok=!f.write(f.opaque,fd,r->flag_buf,r->flag_n,&w)&&w==r->flag_n;if(f.close(f.opaque,fd))ok=0;}
  if(ok)r->flag_restores++;else r->flag_err++;
  crumb(r,now,EV_FLAG,ok?2:3,r->flag_n);r->flag_n=0;STORE(&r->flag_req,0);
 }
 /* Cached RMW locks in unused picker_time fields (zero ABI change). */
 static __attribute__((noinline,minsize)) void twin_lock(struct live_runtime *r){uint32_t z=0;while(!__atomic_compare_exchange_n(&r->picker_time.channel,&z,1u,0,__ATOMIC_ACQUIRE,__ATOMIC_RELAXED)){z=0;FN(0x40187b00,int32_t (*)(uint32_t))(0);}}
 static void twin_unlock(struct live_runtime *r){STORE(&r->picker_time.channel,0u);}
+/* V71.7-r17: Idempotent standby/power-off drain called from POWER_OFF_SYNC(10) and ev=7.
+ * Pauses UI/Audio/Live/Twin, requests worker flag_park, and waits bounded <=400 ms for quiet. */
+__attribute__((section(".live_extra"),noinline,minsize))
+void live_runtime_power_off_sync(void) {
+ live_ui_set_standby_pause(1u);
+ struct live_runtime *r=state();
+ if(!r)return;
+ int already=(__atomic_exchange_n(&r->standby_pause,1u,__ATOMIC_ACQ_REL)!=0u);
+ struct live_cont_state *cs=LOAD(&r->cont);
+ if(cs)STORE(&cs->power_abort,1u);
+ la_cancel(&r->capture);
+ if(cs)(void)live_cont_abort_pending(cs);
+ else (void)live_stream_abort_pending_job(&r->stream);
+ if(LIVE_TWIN->magic==LIVE_TWIN_MAGIC){
+  twin_lock(r);
+  if(LOAD(&LIVE_TWIN->state)==1u)STORE(&LIVE_TWIN->state,0u);
+  twin_unlock(r);
+ }
+ if(!already && LOAD(&r->task_started) && LOAD(&r->flag_req)==0u)
+  STORE(&r->flag_req,1u);
+ for(unsigned i=0u;i<400u;i++){
+  if(!LOAD(&r->task_started))break;
+  if(LOAD(&r->audio_z8.phase)==LAZ8_IDLE &&
+     *(volatile uint32_t *)(uintptr_t)UINT64_C(0xa02d4cb48)<=1u &&
+     !r->audio.active && !r->audio.descriptor &&
+     live_stock_buffers_quiet(r) &&
+     !live_encoder_has_pool(&r->stream.encoder) &&
+     LOAD(&r->flag_req)!=1u &&
+     (!cs || !LOAD(&cs->mux_active)) &&
+     (LIVE_TWIN->magic!=LIVE_TWIN_MAGIC || LOAD(&LIVE_TWIN->state)!=2u))
+   break;
+  FN(0x40187b00,int32_t (*)(uint32_t))(1);
+ }
+}
+/* V71.7-r17: Non-blocking wake resume called on ev=15 (BSSendPowerDownCancelDone). */
+__attribute__((section(".live_extra"),noinline,minsize))
+void live_runtime_standby_resume(void) {
+ struct live_runtime *r=state();
+ if(r){
+  struct live_cont_state *cs=LOAD(&r->cont);
+  if(cs)STORE(&cs->power_abort,0u);
+  STORE(&r->standby_pause,0u);
+  if(LOAD(&r->flag_req)==2u)STORE(&r->flag_req,r->flag_n?3u:0u);
+ }
+ live_ui_set_standby_pause(0u);
+ filmsim_runtime_pool_resume();
+}
 /* LIVELOG.BIN: 32-byte header {'LLG2', log head, now_us, parks, restores, flag errors, saves, crumb head}
  * + 32 crumbs (important events) + the 128-event ring, all struct live_ev (24 B). */
 static __attribute__((noinline,minsize)) void log_step(struct live_runtime *r,uint64_t now,int force){
- if(!force && (now<20000000u || now-r->log_saved_t<5000000u || LOAD(&r->stream.job) || LOAD(&r->flag_req) || r->last_photo!=2))return;
+ if(!force && (now<20000000u || now-r->log_saved_t<5000000u || LOAD(&r->stream.job) || LOAD(&r->review_gate) || LOAD(&r->flag_req) || LOAD(&r->standby_pause) || r->last_photo!=2))return;
  uint64_t lt=force?now_us():0;
  for(uint32_t z=0;!__atomic_compare_exchange_n(&r->picker_time.flags,&z,1u,0,__ATOMIC_ACQUIRE,__ATOMIC_RELAXED);z=0){
   if(!force||now_us()-lt>200000u)return;
@@ -503,29 +707,30 @@ static __attribute__((noinline,minsize)) void log_step(struct live_runtime *r,ui
  STORE(&r->picker_time.flags,0u);
 }
 /* Retired v14-v23 debug MMIO/view probes; struct fields remain ABI-reserved. */
-static void mux_worker(void *arg) {
+static __attribute__((minsize)) void mux_worker(void *arg) {
  struct live_runtime *r=arg;STORE(&r->stream.mux_started,1);
  for(;;){
   live_ui_poll();__atomic_add_fetch(&r->poll_count,1u,__ATOMIC_RELAXED);
   int lp_loaded=livephoto_is_module_loaded();
   int force_log=__atomic_exchange_n(&r->log_force_req,0u,__ATOMIC_ACQ_REL)!=0u;
+  int fast_poll=0;
   if(lp_loaded) {
-   live_try_encode(r);live_twin_step(r);
+   fast_poll=live_try_encode(r);live_twin_step(r);
    log_step(r,now_us(),force_log);
   } else {
    if(live_stream_abort_pending_job(&r->stream))
-    live_log(&r->stream,now_us(),EV_MUX_ABORT,0x444fu,0);
+    rt_log(&r->stream,now_us(),EV_MUX_ABORT,0x444fu,0);
    if(force_log)
     log_step(r,now_us(),1);
   }
-  FN(0x40187b00,int32_t (*)(uint32_t))(5);
+  FN(0x40187b00,int32_t (*)(uint32_t))(fast_poll?2u:(LOAD(&r->standby_pause)?20u:5u));
  }
 }
 static __attribute__((section(".live_extra"),noinline,minsize)) void live_deferred_dispose(struct live_runtime *r,int photo,uint32_t hold) {
  uint32_t gate=*(volatile uint32_t *)(uintptr_t)UINT64_C(0xa03f31a68)|
                *(volatile uint8_t *)(uintptr_t)UINT64_C(0xa03f31a6c);
  int playback=live_playback_view();
- if(photo && !gate && !hold && !playback){
+ if(photo && !gate && !hold && !playback && !LOAD(&r->standby_pause)){
   if(*(volatile uint32_t *)(uintptr_t)UINT64_C(0xa03b71788))
    filmsim_runtime_pool_resume();
   return;
@@ -549,7 +754,7 @@ static __attribute__((section(".live_extra"),noinline,minsize)) void live_deferr
  }
  STORE(&r->stock_handoff_lock,0u);
 }
-static void worker(void *arg) {
+static __attribute__((minsize)) void worker(void *arg) {
  struct live_runtime *r=arg;STORE(&r->task_started,1);
  for(;;) {
   struct live_diag *D=&r->stream.diag;uint64_t w0=now_us();
@@ -560,30 +765,36 @@ static void worker(void *arg) {
    * unvalidated. Keep the worker outside the native shooting path. */
   int photo=*(volatile uint32_t *)(uintptr_t)UINT64_C(0xa03bd062c)==0;
   if((uint32_t)photo+1u!=r->last_photo){r->last_photo=(uint32_t)photo+1u;crumb(r,w1,EV_MODE,(uint32_t)photo,0);}
-  /* V71.7-r4: Strict 0 B EL1 dormant gating on livephoto.wlm (0x401ccde4).
-   * Preserves live_stock_hold(), live_deferred_dispose()->filmsim_runtime_pool_resume(),
-   * and flag_step() (USB BOOT-Z8.FLAG park/restore) unconditionally. */
+  /* V71.7-r4/r17: Strict 0 B EL1 dormant gating on livephoto.wlm (0x401ccde4)
+   * and cancellable standby_pause drain. Preserves live_stock_hold(),
+   * live_deferred_dispose(), and flag_step() unconditionally. */
   int lp_loaded=livephoto_is_module_loaded();
+  int paused=LOAD(&r->standby_pause)!=0u;
   if(!lp_loaded){
    if(LOAD(&r->requested))live_requested_set(0u);
    if(live_stream_abort_pending_job(&r->stream))
-    live_log(&r->stream,now_us(),EV_MUX_ABORT,0x444fu,1u);
+    rt_log(&r->stream,now_us(),EV_MUX_ABORT,0x444fu,1u);
   }
   uint64_t w2=now_us();
   uint32_t hold=live_stock_hold(r,photo,now_us());
   if(hold==2u && live_stream_abort_pending_job(&r->stream))
-   live_log(&r->stream,now_us(),EV_MUX_ABORT,2u,2u);
-  uint64_t at=now_us(),alv=LOAD(&r->capture.irq_timestamp);
-  int audio_want=lp_loaded && r->stream.tune.audio && photo && !hold && !LOAD(&r->shutdown) &&
-   LOAD(&r->requested) && ((alv && at>=alv && at-alv<UINT64_C(1500000)) || LOAD(&r->stream.job));
+   rt_log(&r->stream,now_us(),EV_MUX_ABORT,2u,2u);
+  uint64_t at=0;
+  int alv_on=(paused && live_stock_buffers_quiet(r))?(at=now_us(),0):live_lv_active(r,&at);
+  struct live_cont_state *raw_cs=LOAD(&r->cont);
+  struct live_cont_state *cs=live_cont_enabled(raw_cs)?raw_cs:0;
+  int cont_busy=(raw_cs && (live_cont_has_work(raw_cs) || LOAD(&raw_cs->audio_pin)));
+  int audio_want=lp_loaded && r->stream.tune.audio && photo && !hold && !LOAD(&r->shutdown) && !paused &&
+   LOAD(&r->requested) && (alv_on || LOAD(&r->stream.job) || cont_busy);
   /* C0's soft cancellation must first be acknowledged by stream_step, as in
-   * v52/v63. Otherwise an early audio call could stop RX if soft_cancel==0. */
+   * v52/v63. On standby_pause, stop audio immediately on the very first tick. */
   int audio_need_step=lp_loaded || r->audio.active || r->audio.descriptor ||
    LOAD(&r->audio_phase) || LOAD(&r->shutter.phase);
-  if(audio_need_step && !la_cancelled(&r->capture))live_audio_step(r,audio_want,at);
+  if(audio_need_step && (paused || !la_cancelled(&r->capture)))live_audio_step(r,audio_want,at);
   live_audio_ready_step(r,at);
-  int eligible=lp_loaded && photo && !LOAD(&r->shutdown) && !hold;
-  int may_release=!eligible || !LOAD(&r->requested) || D->geometry_since ||
+  int eligible=lp_loaded && photo && !LOAD(&r->shutdown) && !paused && !hold;
+  int mode_chg=(r->capture.descriptor && ((raw_cs && raw_cs->ring.data!=0)!=(cs!=0)));
+  int may_release=!eligible || !LOAD(&r->requested) || D->geometry_since || mode_chg ||
                   (!r->stream.tune.soft_cancel && LOAD(&r->capture.cancel_epoch)!=r->capture.worker_epoch);
   int twin_busy=0;
   if(may_release && LIVE_TWIN->magic==LIVE_TWIN_MAGIC){
@@ -593,45 +804,49 @@ static void worker(void *arg) {
    else if(ts==2u)twin_busy=1;
    twin_unlock(r);
   }
-  if(LOAD(&r->stream.job)==1u && LIVE_TWIN->magic==LIVE_TWIN_MAGIC && LOAD(&LIVE_TWIN->state)==2u)twin_busy=1;
+  if(!cs && LOAD(&r->stream.job)==1u && LIVE_TWIN->magic==LIVE_TWIN_MAGIC && LOAD(&LIVE_TWIN->state)==2u)twin_busy=1;
   int skip_stream=twin_busy || hold==3u ||
-   (!eligible && !r->capture.descriptor && !LOAD(&r->stream.job) && LOAD(&r->capture.phase)==LA_OFF);
+   (!eligible && !r->capture.descriptor && !LOAD(&r->stream.job) && !cont_busy &&
+    !LOAD(&r->capture.press_mailbox) && LOAD(&r->capture.phase)==LA_OFF);
   if(!skip_stream) {
    uint64_t enc0=r->stream.encoded,idx0=r->stream.cfr_index,drop0=r->stream.copy_dropped;
    live_stream_step(&r->capture,&r->stream,now_us(),eligible,now_us);
+   cs=cont_enabled(r);
    if(eligible && LOAD(&r->requested)) {
     /* V70: drain overdue CFR ticks (e.g. post-preemption / post-shutter catch-up)
      * without spinning when idle or on encoder BUSY/copy rejection. */
     for(unsigned cu=0;cu<3u;cu++) {
      if(r->stream.copy_dropped!=drop0 || (r->stream.cfr_index==idx0 && r->stream.encoded==enc0))break;
-     if(!r->stream.cfr_have || LOAD(&r->stream.job)>1u)break;
+     if(!r->stream.cfr_have || (!cs && LOAD(&r->stream.job)>1u))break;
      uint64_t next_tick=r->stream.cfr_epoch+r->stream.cfr_index*1001000u/30u;
      if(now_us()<next_tick)break;
      enc0=r->stream.encoded;idx0=r->stream.cfr_index;drop0=r->stream.copy_dropped;
      live_stream_step(&r->capture,&r->stream,now_us(),1,now_us);
+     cs=cont_enabled(r);
     }
    }
   }
-  if((hold || !lp_loaded) && !r->capture.descriptor && !LOAD(&r->stream.job))
+  if((hold || !lp_loaded || paused) && !r->capture.descriptor && !LOAD(&r->stream.job))
    live_stream_release_aux(&r->capture,&r->stream);
   live_deferred_dispose(r,photo,hold);
-  if(!lp_loaded && live_encoder_has_pool(&r->stream.encoder) && live_stock_buffers_quiet(r)) {
+  if((!lp_loaded || paused) && live_encoder_has_pool(&r->stream.encoder) && live_stock_buffers_quiet(r)) {
    uint32_t unlocked=0u;
    if(__atomic_compare_exchange_n(&r->stock_handoff_lock,&unlocked,1u,0,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE)) {
     if(live_stock_buffers_quiet(r) && live_encoder_has_pool(&r->stream.encoder)) {
-     live_encoder_preempt(&r->stream.encoder,0xf9u);
+     live_encoder_preempt(&r->stream.encoder,paused?0xf8u:0xf9u);
      if(!*(volatile uint64_t *)(uintptr_t)UINT64_C(0xa02d3d980))
       (void)live_encoder_dispose(&r->stream.encoder);
     }
     STORE(&r->stock_handoff_lock,0u);
    }
   }
-  STORE(&r->ch2_pad,lp_loaded?live_stream_progress(&r->capture,&r->stream,now_us()):0u); /* v46: spare word, pinned ABI */
+  STORE(&r->ch2_pad,(lp_loaded && !paused)?live_stream_progress(&r->capture,&r->stream,now_us()):0u); /* v46: spare word, pinned ABI */
   uint64_t w3=now_us();D->last_step_us=w3-w2;if(D->last_step_us>D->max_step_us)D->max_step_us=D->last_step_us;
-  uint64_t t=now_us(),lv=LOAD(&r->capture.irq_timestamp);
-  int lv_on=lv && t>=lv && t-lv<UINT64_C(1500000);
+  uint64_t t=0;
+  int lv_on=(paused && live_stock_buffers_quiet(r))?(t=now_us(),0):live_lv_active(r,&t);
+  cont_busy=(raw_cs && (live_cont_has_work(raw_cs) || LOAD(&raw_cs->audio_pin)));
   if(lp_loaded || r->audio.active || r->audio.descriptor || LOAD(&r->audio_phase) || LOAD(&r->shutter.phase))
-   live_audio_step(r,lp_loaded && r->stream.tune.audio && photo && !hold && !LOAD(&r->shutdown) && LOAD(&r->requested) && (lv_on || LOAD(&r->stream.job)),t);
+   live_audio_step(r,lp_loaded && r->stream.tune.audio && photo && !hold && !LOAD(&r->shutdown) && !paused && LOAD(&r->requested) && (lv_on || LOAD(&r->stream.job) || cont_busy),t);
   live_review_step(r);
   live_audio_ready_step(r,now_us());
   /* Audio stop is asynchronous; an idle video descriptor alone is not ACK. */
@@ -642,19 +857,39 @@ static void worker(void *arg) {
   flag_step(r,now_us());
   uint32_t cur_job=LOAD(&r->stream.job);
   int twin_active=(LIVE_TWIN->magic==LIVE_TWIN_MAGIC && LOAD(&LIVE_TWIN->state)==2u);
-  int fast_pace=eligible && LOAD(&r->requested) && cur_job<=1u && !twin_active;
-  uint32_t sleep_ms=(!lp_loaded && live_stock_buffers_quiet(r) && !live_encoder_has_pool(&r->stream.encoder) && LOAD(&r->crumb_pad)!=2u)
-   ? 20u : (fast_pace?0u:(LOAD(&r->crumb_pad)==2u?1u:5u));
+  int mux_need_cpu=(raw_cs && (LOAD(&raw_cs->mux_active) || live_cont_ready_jobs(raw_cs)>0u));
+  int fast_pace=eligible && LOAD(&r->requested) && (cs ? 1 : cur_job<=1u) && !twin_active;
+  /* V71.7-r9/r13: Yield CPU0 via dly_tsk(1) whenever mux_worker (prio 31) OR
+   * Layer 0 reverse feed (prio 30) needs CPU0 and next CFR tick is >1.5 ms away,
+   * preventing prio-29 worker starvation while keeping Wave5 locked at 29.97 fps! */
+  int cpu0_yield=0;
+  if(fast_pace && (mux_need_cpu || filmsim_runtime_live_layer0_feed_active()) &&
+     r->stream.cfr_have==2u && r->stream.cfr_epoch!=0u && !LOAD(&r->capture.press_mailbox)){
+   uint64_t next_tick=r->stream.cfr_epoch+r->stream.cfr_index*UINT64_C(1001000)/30u;
+   if(w4+UINT64_C(1500)<next_tick)cpu0_yield=1;
+  }
+  int buffers_quiet=live_stock_buffers_quiet(r);
+  int has_pool=live_encoder_has_pool(&r->stream.encoder);
+  int quiet_idle=(!lp_loaded || paused) && buffers_quiet && !has_pool &&
+                 LOAD(&r->crumb_pad)!=2u && LOAD(&r->flag_req)!=1u &&
+                 LOAD(&r->audio_z8.phase)==LAZ8_IDLE;
+  int pause_drain=paused && (!buffers_quiet || LOAD(&r->flag_req)==1u || (has_pool && !r->w5_mirror.close_failed));
+  uint32_t sleep_ms=quiet_idle ? 20u
+   : (fast_pace ? (cpu0_yield?1u:0u)
+                : ((LOAD(&r->crumb_pad)==2u || pause_drain) ? 1u : (paused?20u:5u)));
   FN(0x40187b00,int32_t (*)(uint32_t))(sleep_ms);
   uint64_t w5=now_us();D->last_sleep_us=w5-w4;if(D->last_sleep_us>D->max_sleep_us)D->max_sleep_us=D->last_sleep_us;
  }
 }
+__attribute__((minsize))
 void live_runtime_boot(void) {
  if(state())return;
  struct live_runtime *r=FN(0x40d2c408,void *(*)(uint32_t,uint32_t))(sizeof(*r),0);
  if(!r)return;
- for(unsigned i=0;i<sizeof(*r);i++)((uint8_t *)r)[i]=0;
+ memset(r,0,sizeof(*r));
  r->magic=LIVE_RUNTIME_MAGIC;r->size=sizeof(*r);r->lv_channel=1;
+ struct live_cont_state *cs=FN(0x40d2c408,void *(*)(uint32_t,uint32_t))((uint32_t)sizeof(*cs),0);
+ if(cs){live_cont_init(cs);STORE(&r->cont,cs);}
  struct la_ops ops={0};
  ops.context=&r->capture;ops.allocate=la_native_allocate;ops.release=la_native_release;
  ops.lease_begin=la_best_begin;ops.lease_valid=la_best_valid;ops.lease_end=la_best_end;
@@ -683,6 +918,7 @@ void live_runtime_boot(void) {
   STORE(&r->task_error,task->native_error?(uint32_t)task->native_error:1u);
 }
 static void live_ticket_open(struct live_runtime *,void *);
+__attribute__((minsize))
 uint32_t live_open_wrap(void *file) {
  uint32_t result=FN(0x4085b320,uint32_t (*)(void *))(file);
  struct live_runtime *r=state();
@@ -691,13 +927,14 @@ uint32_t live_open_wrap(void *file) {
   const uint8_t *p=file;uint32_t n=*(const uint32_t *)(p+0x94);
   uint32_t id=*(const uint32_t *)(p+0x28);
   if(n>0 && n<32 && p[0x74+n]==0 && id==r->writer_file_id) {
-   for(unsigned i=0;i<32;i++)r->writer_path[i]=(char)p[0x74+i];
+   rt_copy(r->writer_path,p+0x74,32);
    r->writer_path_valid=1;
   }
  }
  return result;
 }
 extern uint32_t live_old_writer(uint32_t,uint32_t,const void *);
+__attribute__((minsize))
 uint32_t live_writer_wrap(uint32_t mode,uint32_t format,const void *record) {
  struct live_runtime *r=state();uint32_t expected=0;int owned=0;
  if(r && mode==0 && format==1 && record &&
@@ -708,94 +945,162 @@ uint32_t live_writer_wrap(uint32_t mode,uint32_t format,const void *record) {
  uint32_t result=live_old_writer(mode,format,record);
  if(r){__atomic_add_fetch(&r->writer_returns,1,__ATOMIC_RELAXED);}
  if(owned) {
-  r->writer_result=result;live_log(&r->stream,now_us(),EV_WRITER,result,r->writer_path_valid);
+  r->writer_result=result;rt_log(&r->stream,now_us(),EV_WRITER,result,r->writer_path_valid);
   if(result==0 && r->writer_path_valid) {
-   for(unsigned i=0;i<32;i++)r->last_native_path[i]=r->writer_path[i];
+   rt_copy(r->last_native_path,r->writer_path,32);
    r->jpeg_returns++;
   }
   STORE(&r->writer_active,0);
  }
  return result;
 }
+__attribute__((minsize))
 void live_epoch_notify(uintptr_t base) {
- struct live_runtime *r=state();if(r && base==0x15431000){la_cancel(&r->capture);live_log(&r->stream,now_us(),EV_C0,0,0);}
+ struct live_runtime *r=state();if(r && base==0x15431000){la_cancel(&r->capture);rt_log(&r->stream,now_us(),EV_C0,0,0);}
 }
+__attribute__((minsize))
 void live_pool_notify(uintptr_t pool) {
- struct live_runtime *r=state();if(r && pool==UINT64_C(0xa03b6b538)){la_cancel(&r->capture);live_log(&r->stream,now_us(),EV_POOL,0,0);}
+ struct live_runtime *r=state();if(r && pool==UINT64_C(0xa03b6b538)){la_cancel(&r->capture);rt_log(&r->stream,now_us(),EV_POOL,0,0);}
 }
-/* Hooks never wait. Contention or ambiguous identities discard this ticket. */
-static int ticket_lock(struct live_runtime *r){uint32_t z=0;return __atomic_compare_exchange_n(&r->ticket_lock,&z,1,0,__ATOMIC_ACQUIRE,__ATOMIC_RELAXED);}
+/* V71.7-r16: Bounded TTAS spin (<= 30 us / 256 polls) eliminates single-CAS ticket_drops
+ * when Nikon's file/event hooks collide with Model 2A's 2 ms mux_worker poll. */
+static __attribute__((noinline,minsize)) int ticket_lock(struct live_runtime *r){
+ uint32_t z=0u;
+ if(__atomic_compare_exchange_n(&r->ticket_lock,&z,1u,0,__ATOMIC_ACQUIRE,__ATOMIC_RELAXED))return 1;
+ uint64_t t0=now_us();
+ for(unsigned k=0u;k<256u;k++){
+  if(LOAD(&r->ticket_lock)==0u){
+   z=0u;
+   if(__atomic_compare_exchange_n(&r->ticket_lock,&z,1u,0,__ATOMIC_ACQUIRE,__ATOMIC_RELAXED))return 1;
+  }
+#ifdef __aarch64__
+  __asm__ volatile("yield":::"memory");
+#endif
+  uint64_t tn=now_us();
+  if(tn>=t0 && tn-t0>=30u)break;
+ }
+ return 0;
+}
 static void ticket_unlock(struct live_runtime *r){STORE(&r->ticket_lock,0);}
-static void live_ticket_open(struct live_runtime *r,void *file) {
+static struct live_ticket *ticket_table(struct live_runtime *r,unsigned *cap_out) {
+ struct live_cont_state *cs=cont_enabled(r);
+ if(cs){*cap_out=LIVE_CONT_MAX_TICKETS;return cs->ext_tickets;}
+ *cap_out=8u;return r->tickets;
+}
+static __attribute__((noinline,minsize)) int ticket_ext_kind(const char *s,uint32_t n) {
+ if(n<4u || s[n-4u]!='.')return 0;
+ uint32_t e=((uint32_t)(uint8_t)s[n-3u]&~0x20u)
+  |(((uint32_t)(uint8_t)s[n-2u]&~0x20u)<<8)
+  |(((uint32_t)(uint8_t)s[n-1u]&~0x20u)<<16);
+ return e==0x47504au?1:(e==0x464948u?2:0);
+}
+static __attribute__((minsize)) uint32_t ticket_evict_floor(const struct live_runtime *r) {
+ const struct live_cont_state *cs=cont_enabled(r);
+ if(!cs)return LOAD(&r->press_ticket_floor);
+ uint32_t floor=UINT32_MAX;
+ for(unsigned i=0u;i<LIVE_CONT_MAX_JOBS;i++)
+  if(LOAD(&cs->jobs[i].state)!=LIVE_JOB_FREE && cs->jobs[i].ticket_floor<floor)
+   floor=cs->jobs[i].ticket_floor;
+ uint32_t h=LOAD(&cs->press_head),t=LOAD(&cs->press_tail);
+ for(uint32_t k=h;k!=t && k-h<LIVE_CONT_MAX_JOBS;k++)
+  if(cs->press_q[k%LIVE_CONT_MAX_JOBS].ticket_floor<floor)
+   floor=cs->press_q[k%LIVE_CONT_MAX_JOBS].ticket_floor;
+ return floor==UINT32_MAX?LOAD(&r->ticket_generation):floor;
+}
+static __attribute__((noinline,minsize)) void live_ticket_open(struct live_runtime *r,void *file) {
  const uint8_t *p=file;uint32_t fd=*(const uint32_t *)(p+12),id=*(const uint32_t *)(p+0x28),n=*(const uint32_t *)(p+0x94);
  uint32_t disk=fd>>16,slot=fd&0xffff;
  if(disk>1||slot>=30||!n||n>=32||p[0x74+n])return;
+ struct live_cont_state *cs=cont_enabled(r);
+ /* Model 2A: filter out .NEF (and any non-.JPG/.HIF) so RAW+JPEG+DualCard never wastes slots. */
+ if(cs && !ticket_ext_kind((const char *)(p+0x74),n))return;
  uint64_t d=UINT64_C(0xa049d55b0)+(uint64_t)disk*0x3f570+(uint64_t)slot*0x21c8;
  if(!ticket_lock(r)){__atomic_add_fetch(&r->ticket_drops,1,__ATOMIC_RELAXED);return;}
+ unsigned cap=0u;struct live_ticket *tab=ticket_table(r,&cap);
  struct live_ticket *t=0;
  /* Native file slots are recycled: a closed ticket on this descriptor is an
   * earlier file a pending Live may still need, so only an in-flight one is reused.
-  * A full table evicts the oldest ticket opened before the current Live press. */
- for(unsigned i=0;i<8;i++)if(r->tickets[i].open && !r->tickets[i].closed && r->tickets[i].descriptor==d){t=&r->tickets[i];break;}
- if(!t)for(unsigned i=0;i<8;i++)if(!r->tickets[i].open){t=&r->tickets[i];break;}
- if(!t)for(unsigned i=0;i<8;i++){struct live_ticket *q=&r->tickets[i];
-  if(q->generation<=LOAD(&r->press_ticket_floor) && (!t || q->generation<t->generation))t=q;}
+  * A full table evicts the oldest ticket opened before the oldest active press. */
+ for(unsigned i=0;i<cap;i++)if(tab[i].open && !tab[i].closed && tab[i].descriptor==d){t=&tab[i];break;}
+ if(!t)for(unsigned i=0;i<cap;i++)if(!tab[i].open){t=&tab[i];break;}
+ if(!t){uint32_t efloor=ticket_evict_floor(r);
+  for(unsigned i=0;i<cap;i++){struct live_ticket *q=&tab[i];
+   if(q->generation<=efloor && (!t || q->generation<t->generation))t=q;}}
  if(t){*t=(struct live_ticket){0};t->descriptor=d;t->fd=fd;t->file_id=id;t->card_epoch=LOAD(&r->card_epoch);t->generation=++r->ticket_generation;
-  for(unsigned i=0;i<32;i++)t->path[i]=(char)p[0x74+i];t->open=1;}
+  struct live_cont_state *raw_cs=LOAD(&r->cont);
+  if(raw_cs)STORE(&raw_cs->cur_ticket_gen,r->ticket_generation);
+  rt_copy(t->path,p+0x74,32);t->open=1;}
  else r->ticket_drops++;
  ticket_unlock(r);
 }
+__attribute__((minsize))
 uint32_t live_finalize_wrap(void *file,uint64_t size) {
  struct live_runtime *r=state();
- if(r && file && ticket_lock(r)) {
-  uint32_t fd=*(uint32_t *)((uint8_t *)file+12);
-  uint32_t id=*(uint32_t *)((uint8_t *)file+0x28),epoch=LOAD(&r->card_epoch),count=0;
-  struct live_ticket *match=0;
-  /* A closed JPEG remains pending while its fd can already belong to the
-   * same shot's NEF. Never overwrite that JPEG's length with the later file.
-   * Match the live file identity, and reject ambiguous ownership. */
-  for(unsigned i=0;i<8;i++) {
-   struct live_ticket *q=&r->tickets[i];
-   if(q->open && !q->closed && q->fd==fd && q->file_id==id && q->card_epoch==epoch){match=q;count++;}
+ if(r && file) {
+  if(!ticket_lock(r)){__atomic_add_fetch(&r->ticket_drops,1,__ATOMIC_RELAXED);}
+  else {
+   uint32_t fd=*(uint32_t *)((uint8_t *)file+12);
+   uint32_t id=*(uint32_t *)((uint8_t *)file+0x28),epoch=LOAD(&r->card_epoch),count=0;
+   unsigned cap=0u;struct live_ticket *tab=ticket_table(r,&cap),*match=0;
+   for(unsigned i=0;i<cap;i++) {
+    struct live_ticket *q=&tab[i];
+    if(q->open && !q->closed && q->fd==fd && q->file_id==id && q->card_epoch==epoch){match=q;count++;}
+   }
+   if(count==1)match->size=size;else if(count>1 || !cont_enabled(r))r->ticket_drops++;
+   ticket_unlock(r);
   }
-  if(count==1)match->size=size;else r->ticket_drops++;
-  ticket_unlock(r);
  }
  return FN(0x4085b6d4,uint32_t (*)(void *,uint64_t))(file,size);
 }
+__attribute__((minsize))
 uint32_t live_event_wrap(uint32_t event,void *payload) {
  uint32_t result=FN(0x406bd954,uint32_t (*)(uint32_t,void *))(event,payload);
  struct live_runtime *r=state();if(!r||event!=0x04180002||!payload)return result;
  if(!ticket_lock(r)){__atomic_add_fetch(&r->ticket_drops,1,__ATOMIC_RELAXED);return result;}
- uint32_t id=*(uint32_t *)payload;struct live_ticket *match=0;unsigned count=0;
- for(unsigned i=0;i<8;i++)if(r->tickets[i].open && r->tickets[i].file_id==id && r->tickets[i].card_epoch==LOAD(&r->card_epoch)){match=&r->tickets[i];count++;}
- if(count==1){match->success_us=now_us();match->success=1;}else r->ticket_drops++;
+ uint32_t id=*(uint32_t *)payload,epoch=LOAD(&r->card_epoch);
+ unsigned cap=0u,count=0;struct live_ticket *tab=ticket_table(r,&cap),*match=0;
+ for(unsigned i=0;i<cap;i++)if(tab[i].open && tab[i].file_id==id && tab[i].card_epoch==epoch){match=&tab[i];count++;}
+ if(count==1){match->success_us=now_us();match->success=1;}else if(count>1 || !cont_enabled(r))r->ticket_drops++;
  ticket_unlock(r);return result;
 }
+__attribute__((minsize))
 void live_closed_notify(uintptr_t descriptor) {
  struct live_runtime *r=state();if(!r)return;
  if(!ticket_lock(r)){__atomic_add_fetch(&r->ticket_drops,1,__ATOMIC_RELAXED);return;}
- for(unsigned i=0;i<8;i++)if(r->tickets[i].open && r->tickets[i].descriptor==descriptor && r->tickets[i].card_epoch==LOAD(&r->card_epoch))r->tickets[i].closed=1;
+ unsigned cap=0u;struct live_ticket *tab=ticket_table(r,&cap);uint32_t epoch=LOAD(&r->card_epoch);
+ uint64_t tclose=now_us();
+ for(unsigned i=0;i<cap;i++)if(tab[i].open && tab[i].descriptor==descriptor && tab[i].card_epoch==epoch){
+  tab[i].closed=1;
+  if(!tab[i].success && !tab[i].success_us)tab[i].success_us=tclose;
+ }
  ticket_unlock(r);
 }
-static int live_encode_cancel(void *p){struct live_runtime *r=p;return !LOAD(&r->capture.requested)||LOAD(&r->shutdown)||LOAD(&r->crumb_pad)==2u;}
-static int live_twin_cancel(void *p){struct live_runtime *r=p;return live_encode_cancel(p)||LOAD(&r->crumb_pad)>=1u||LOAD(&r->stream.job)!=0u||LOAD(&r->capture.press_mailbox)!=0u;}
+static int live_encode_cancel(void *p){
+ struct live_runtime *r=p;struct live_cont_state *cs=LOAD(&r->cont);
+ return !LOAD(&r->capture.requested)||LOAD(&r->shutdown)||LOAD(&r->standby_pause)||LOAD(&r->crumb_pad)==2u||(cs && LOAD(&cs->power_abort)!=0u);
+}
+static int live_twin_cancel(void *p){
+ struct live_runtime *r=p;struct live_cont_state *cs=cont_enabled(r);
+ return live_encode_cancel(p)||LOAD(&r->crumb_pad)>=1u||
+        (cs ? live_cont_ready_jobs(cs)>0u : (LOAD(&r->stream.job)!=0u||LOAD(&r->capture.press_mailbox)!=0u));
+}
 static void live_encode_yield(void *p){
  struct live_runtime *r=p;
  if(r){live_ui_poll();__atomic_add_fetch(&r->poll_count,1u,__ATOMIC_RELAXED);}
  la_native_yield();
 }
-static void live_encode_event(void *p,unsigned event) {
+static __attribute__((minsize)) void live_encode_event(void *p,unsigned event) {
  struct live_runtime *r=p;
- if(event>=10){live_log(&r->stream,now_us(),EV_MUX_STAGE,event-10,now_us()-r->encode_started_us);return;}
+ if(event>=10){rt_log(&r->stream,now_us(),EV_MUX_STAGE,event-10,now_us()-r->encode_started_us);return;}
  if(event==0){r->frame_encode_completed=0;r->frame_encode_finished_us=0;r->frame_encode_started_us=now_us();}
  else if(event==1)r->frame_encode_completed++;
  else if(event==2)r->frame_encode_finished_us=now_us();
+ else if(event==3){struct live_cont_state *cs=LOAD(&r->cont);if(cs)STORE(&cs->ring.mux_pin_seq,UINT64_MAX);}
 }
 /* DCIM/<f>/DSC_nnnn.JPG + LIVE/<f>/DSC_nnnn.MOV -> DCIM/<f>/LIV_nnnn.MOV (stock MTP lists DCIM only). */
-static int live_dcim_copy(const live_file_ops *f,const char *still,const char *mov,uint8_t *buf,size_t cap){
+static __attribute__((minsize)) int live_dcim_copy(const live_file_ops *f,const char *still,const char *mov,uint8_t *buf,size_t cap){
  char dst[128];size_t n=0;while(still[n]&&n<120)n++;if(n<12||!buf||!cap)return 2;
- for(size_t i=0;i<=n;i++)dst[i]=still[i];
+ rt_copy(dst,still,n+1);
  size_t b=n-12;dst[b]='L';dst[b+1]='I';dst[b+2]='V';dst[b+3]='_';dst[n-3]='M';dst[n-2]='O';dst[n-1]='V';
  int in=-1,out=-1,rc=0;if(f->open_read(f->opaque,mov,&in))return 3;
  if(f->create_exclusive(f->opaque,dst,&out)){f->close(f->opaque,in);return 4;}
@@ -804,16 +1109,18 @@ static int live_dcim_copy(const live_file_ops *f,const char *still,const char *m
  f->close(f->opaque,in);if(f->close(f->opaque,out)&&!rc)rc=7;if(rc)f->remove_owned(f->opaque,dst);return rc;}
 /* Second card: the twin JPG has the same folder/stem on the other volume and was opened
  * after the same press. Wait (bounded) until the native writer has closed it. */
-static void live_twin_step(struct live_runtime *r) {
+static __attribute__((noinline,minsize)) void live_twin_step(struct live_runtime *r) {
  struct live_twin *tw=LIVE_TWIN;
  if(tw->magic!=LIVE_TWIN_MAGIC||LOAD(&tw->state)!=1)return;
- if(LOAD(&r->stream.job)||LOAD(&r->capture.press_mailbox))return;   /* a new clip goes first */
- if(LOAD(&r->card_epoch)!=tw->epoch||LOAD(&r->shutdown)||LOAD(&r->crumb_pad)>=1u||now_us()>tw->deadline_us){
+ struct live_cont_state *cs=cont_enabled(r);
+ if(cs ? (live_cont_ready_jobs(cs)>0u || LOAD(&cs->mux_active)) : (LOAD(&r->stream.job)||LOAD(&r->capture.press_mailbox)))return;
+ if(LOAD(&r->card_epoch)!=tw->epoch||LOAD(&r->shutdown)||LOAD(&r->standby_pause)||LOAD(&r->crumb_pad)>=1u||now_us()>tw->deadline_us){
   twin_lock(r);if(LOAD(&tw->state)==1u){STORE(&tw->state,0u);tw->timeouts++;}twin_unlock(r);return;
  }
  if(!ticket_lock(r))return;
+ unsigned cap=0u;struct live_ticket *tab=ticket_table(r,&cap);
  struct live_ticket t={0},*hit=0;char other=tw->source[0]=='A'?'B':'A';
- for(unsigned i=0;i<8;i++){struct live_ticket *q=&r->tickets[i];
+ for(unsigned i=0;i<cap;i++){struct live_ticket *q=&tab[i];
   if(!q->open||q->generation<=tw->floor||q->card_epoch!=tw->epoch||q->path[0]!=other)continue;
   unsigned k=1;while(k<32&&q->path[k]==tw->source[k]&&q->path[k])k++;
   if(k<32&&(q->path[k]||tw->source[k]))continue;
@@ -822,89 +1129,220 @@ static void live_twin_step(struct live_runtime *r) {
  ticket_unlock(r);if(!t.open)return;
  twin_lock(r);
  void *work=LOAD(&r->stream.work);
- uint8_t *fb=LOAD(&r->stream.frozen_bytes);
+ uint8_t *fb=cs?LOAD(&cs->mux_io):LOAD(&r->stream.frozen_bytes);
  if(LOAD(&tw->state)!=1u||!work||!fb||live_twin_cancel(r)){if(LOAD(&tw->state)==1u)STORE(&tw->state,0u);twin_unlock(r);return;}
  STORE(&tw->state,2u);
  twin_unlock(r);
  live_native_file_context fc={.user=r,.cancelled=live_twin_cancel,.yield=live_encode_yield};live_file_ops ops;live_native_file_ops(&ops,&fc);
  unsigned cleanup=0;
- /* V71.5: reuse 64B-aligned 512 KiB slice of idle frozen_bytes (8 MiB, disjoint from i420/ring). */
  uint8_t *twin_io=(uint8_t *)(((uintptr_t)fb+63u)&~(uintptr_t)63u);
  int rc=live_write_twin_io(work,&ops,tw->source,tw->mov_bytes,t.path,t.size,tw->uuid,t.card_epoch,twin_io,524288u,&cleanup);
- for(unsigned i=0;i<32;i++)tw->path[i]=t.path[i];
+ rt_copy(tw->path,t.path,32);
  tw->result=(uint32_t)(-rc);tw->cleanup=cleanup;if(rc)tw->errors++;else tw->copies++;
- live_log(&r->stream,now_us(),EV_MUX_END,0x100u|(uint32_t)(-rc),(uint64_t)fc.last_native_error);
+ rt_log(&r->stream,now_us(),EV_MUX_END,0x100u|(uint32_t)(-rc),(uint64_t)fc.last_native_error);
  STORE(&tw->state,0);
 }
-static void live_try_encode(struct live_runtime *r) {
- if(LOAD(&r->stream.job)!=2)return;
- if(live_encode_cancel(r)){
-  if(live_stream_abort_pending_job(&r->stream))
-   live_log(&r->stream,now_us(),EV_MUX_ABORT,LOAD(&r->crumb_pad),0);
-  return;
- }
- uint32_t audio=LOAD(&r->audio_phase);
- if(audio==1)return; /* worker is still freezing the audio window (bounded wait) */
- if(!ticket_lock(r))return;
- struct live_ticket t={0},*first=0,*hif_done=0;uint32_t floor_at_pair=LOAD(&r->press_ticket_floor);
- /* Pair with the first JPG opened after the accepted press (lowest generation),
-  * not whichever finished JPG sits first in the slot table: a quick second shot
-  * can finish before this transaction runs. Wait while that JPG is unfinished.
-  * If a closed .HIF (NFP v0.5.0 SDR HEIF / HLG HEIF) arrives with no JPG, abort
-  * job==2 immediately so Live never stalls or cross-pairs onto a later JPEG shot. */
- for(unsigned i=0;i<8;i++) {struct live_ticket *q=&r->tickets[i];
-  if(!q->open || q->generation<=floor_at_pair || q->card_epoch!=LOAD(&r->card_epoch))continue;
-  unsigned n=0;while(n<32 && q->path[n])n++;
-  if(n>=4 && q->path[n-3]=='H' && q->path[n-2]=='I' && q->path[n-1]=='F'){
-   if(q->success && q->closed && q->size)hif_done=q;
-   continue;
+/* Pre-encode Nikon udta/NCDT into cs->ncdt_buf while waiting for deferred DSC_xxxx.JPG close. */
+struct ncdt_mem_ctx { struct live_runtime *r; uint8_t *buf; size_t cap; };
+static __attribute__((minsize)) int ncdt_mem_frame(void *ctx,uint32_t idx,void *out,size_t n) {
+ struct ncdt_mem_ctx *m=ctx;
+ if(live_encode_cancel(m->r))return -1;
+ return live_stream_preview_frame(&m->r->stream,idx,out,n);
+}
+static __attribute__((minsize)) int ncdt_mem_put(void *ctx,uint64_t at,const void *p,size_t n) {
+ struct ncdt_mem_ctx *m=ctx;
+ if(live_encode_cancel(m->r) || at>m->cap || n>m->cap-at)return -1;
+ live_fast_copy(m->buf+at,(const uint8_t *)p,n);
+ return 0;
+}
+static __attribute__((minsize)) void ncdt_mem_yield(void *ctx){struct ncdt_mem_ctx *m=ctx;live_encode_yield(m->r);}
+static __attribute__((noinline,minsize)) void live_cont_preencode_ncdt(
+ struct live_runtime *r,struct live_cont_state *cs,struct live_cap_job *j) {
+ if(!cs->ncdt_buf || !j->preview_valid || cs->ncdt_job_seq==j->seq_id ||
+    !r->stream.preview_scratch || !r->stream.work || live_encode_cancel(r))return;
+ uint32_t count=(uint32_t)(j->au_end_seq-j->au_start_seq);
+ if(!count || count>LIVE_MAX_FRAMES)return;
+ struct live_audio_info ti={0};uint64_t tfi=0u;
+ uint32_t pred_audio=(!live_audio_window_info(&r->audio,(struct live_audio_window){j->clip_start_us,j->clip_end_us},1,&ti,&tfi) && ti.frames)?1u:0u;
+ cs->mux_preview_slot=j->preview_slot;cs->mux_preview_orient=1u;
+ struct ncdt_mem_ctx mc={r,cs->ncdt_buf,LIVE_CONT_NCDT_CACHE};
+ LivePreviewWriter nw={&mc,ncdt_mem_frame,ncdt_mem_put,ncdt_mem_yield};
+ LiveNikonFacts facts={r->stream.width,r->stream.height,count,LIVE_W5_FPS_NUM,LIVE_W5_FPS_DEN,
+                       live_encoder_codec()==LIVE_CODEC_HEVC?3u:2u,pred_audio,1u};
+ uint64_t ne=0u;
+ int prc=live_nikon_metadata_write(&nw,r->stream.preview_scratch,LIVE_PREVIEW_FRAME_BYTES,
+                                   r->stream.work->io,262144u,0u,&ne,&facts);
+ cs->ncdt_job_seq=j->seq_id;
+ if(!prc && ne>0u && ne<=LIVE_CONT_NCDT_CACHE){
+  cs->ncdt_len=(uint32_t)ne;cs->ncdt_orient=1u;cs->ncdt_frames=count;
+  cs->ncdt_has_audio=(uint8_t)pred_audio;j->ncdt_ready=1u;
+ } else { cs->ncdt_len=0u; }
+}
+static __attribute__((noinline,minsize)) int live_try_encode(struct live_runtime *r) {
+ struct live_cont_state *cs=cont_enabled(r);
+ struct live_cap_job *cj=0;
+ uint32_t floor_at_pair=0u;
+ uint64_t job_press_us=0u;
+ if(cs) {
+  /* Strict FIFO: select oldest READY_TO_MUX job, never overtaking an older POST_ROLL job. */
+  uint32_t min_post=UINT32_MAX,min_ready=UINT32_MAX;
+  for(unsigned i=0u;i<LIVE_CONT_MAX_JOBS;i++) {
+   uint32_t st=LOAD(&cs->jobs[i].state);
+   if(st==LIVE_JOB_POST_ROLL && cs->jobs[i].seq_id<min_post)min_post=cs->jobs[i].seq_id;
+   if(st==LIVE_JOB_READY_TO_MUX && cs->jobs[i].seq_id<min_ready){min_ready=cs->jobs[i].seq_id;cj=&cs->jobs[i];}
   }
-  if(n<4 || q->path[n-3]!='J' || q->path[n-2]!='P' || q->path[n-1]!='G')continue;
+  if(!cj || min_post<min_ready)return 0;
+  if(live_encode_cancel(r)){
+   if(live_cont_abort_pending(cs))rt_log(&r->stream,now_us(),EV_MUX_ABORT,LOAD(&r->crumb_pad),0);
+   return 0;
+  }
+  floor_at_pair=cj->ticket_floor;job_press_us=cj->press_us;
+ } else {
+  if(LOAD(&r->stream.job)!=2)return 0;
+  if(live_encode_cancel(r)){
+   if(live_stream_abort_pending_job(&r->stream))
+    rt_log(&r->stream,now_us(),EV_MUX_ABORT,LOAD(&r->crumb_pad),0);
+   return 0;
+  }
+  if(LOAD(&r->audio_phase)==1u)return 0;
+  floor_at_pair=LOAD(&r->press_ticket_floor);job_press_us=r->capture.press_us;
+ }
+ if(!ticket_lock(r))return cs?1:0;
+ unsigned cap=0u;struct live_ticket *tab=ticket_table(r,&cap);
+ struct live_ticket t={0},*first=0,*hif_done=0;uint32_t epoch=LOAD(&r->card_epoch);
+ for(unsigned i=0;i<cap;i++) {struct live_ticket *q=&tab[i];
+  if(!q->open || q->generation<=floor_at_pair || q->card_epoch!=epoch)continue;
+  unsigned n=0;while(n<32 && q->path[n])n++;
+  int kind=ticket_ext_kind(q->path,n);
+  if(kind==2){if(q->success && q->closed && q->size && (!hif_done||q->generation<hif_done->generation))hif_done=q;continue;}
+  if(kind!=1)continue;
   if(!first || q->generation<first->generation)first=q;
  }
- int abort_non_jpg=0;
- if(first && first->success && first->closed && first->size){t=*first;first->open=0;}
- else if(!first && hif_done){hif_done->open=0;abort_non_jpg=1;}
+ uint64_t tn=now_us();
+ int abort_non_jpg=0,timed_out=0,first_seen=(first!=0);
+ uint64_t ready_ref=cs ? cj->ready_since_us : (r->stream.clip_end ? r->stream.clip_end : job_press_us);
+ if(first && first->closed && first->size &&
+    (first->success ||
+     (first->success_us && tn>=first->success_us && tn-first->success_us>=UINT64_C(1500000)) ||
+     (!first->success_us && ready_ref && tn>=ready_ref && tn-ready_ref>=UINT64_C(1500000)))){
+  t=*first;first->open=0;
+ } else if(!first && hif_done){
+  hif_done->open=0;abort_non_jpg=1;
+ } else {
+  int first_closed_zero=(first && first->closed && !first->size);
+  int wait_grace=(first && first->closed && first->size && first->success_us &&
+                  tn>=first->success_us && tn-first->success_us<UINT64_C(1500000));
+  uint64_t ref_us=cs ? cj->ready_since_us : job_press_us;
+  uint64_t wait_us=cs
+   ? (first_seen ? (first_closed_zero ? UINT64_C(2000000) : UINT64_C(12000000))
+                 : (cj->exp_confirmed ? UINT64_C(12000000) : UINT64_C(4000000)))
+   : (first_seen ? (first_closed_zero ? UINT64_C(4000000) : UINT64_C(15000000))
+                 : UINT64_C(20000000));
+  if(!wait_grace && ref_us && tn>ref_us && tn-ref_us>wait_us){
+   timed_out=1;
+   if(first)first->open=0;
+  }
+ }
  ticket_unlock(r);
  if(!t.open){
-  if(abort_non_jpg || (!first && r->capture.press_us && now_us()-r->capture.press_us>20000000u)){
-   if(live_stream_abort_pending_job(&r->stream))
-    live_log(&r->stream,now_us(),EV_MUX_ABORT,abort_non_jpg?0x484946u:0x544fu,0);
+  if(cs) {
+   if(abort_non_jpg || timed_out) {
+    uint32_t exp=LIVE_JOB_READY_TO_MUX;
+    if(__atomic_compare_exchange_n(&cj->state,&exp,LIVE_JOB_FREE,0,__ATOMIC_ACQ_REL,__ATOMIC_RELAXED)) {
+     if(cs->ncdt_job_seq==cj->seq_id){cs->ncdt_job_seq=0;cs->ncdt_len=0;}
+     rt_log(&r->stream,tn,EV_MUX_ABORT,abort_non_jpg?0x484946u:0x544fu,cj->seq_id);
+    }
+    return live_cont_ready_jobs(cs)>0u?1:0;
+   }
+   /* While waiting for DSC_xxxx.JPG to close (e.g. deferred FilmSim photo0), pre-encode NCDT! */
+   live_cont_preencode_ncdt(r,cs,cj);
+   return first_seen?1:0;
   }
-  return;
+  if(abort_non_jpg || timed_out){
+   if(live_stream_abort_pending_job(&r->stream))
+    rt_log(&r->stream,tn,EV_MUX_ABORT,abort_non_jpg?0x484946u:0x544fu,0);
+  }
+  return 0;
  }
- uint32_t pending=2;
- if(!__atomic_compare_exchange_n(&r->stream.job,&pending,3,0,__ATOMIC_ACQ_REL,__ATOMIC_RELAXED))return;
- if(live_encode_cancel(r)){
-  live_log(&r->stream,now_us(),EV_MUX_ABORT,LOAD(&r->crumb_pad),3u);
-  STORE(&r->stream.job,4);
-  return;
+ unsigned count=0u;uint32_t last_dur=0u;uint32_t audio=0u;
+ if(cs) {
+  uint32_t exp=LIVE_JOB_READY_TO_MUX;
+  if(!__atomic_compare_exchange_n(&cj->state,&exp,LIVE_JOB_MUXING,0,__ATOMIC_ACQ_REL,__ATOMIC_RELAXED))return 0;
+  STORE(&cs->mux_active,1u);
+  if(live_encode_cancel(r)){
+   rt_log(&r->stream,now_us(),EV_MUX_ABORT,LOAD(&r->crumb_pad),3u);
+   STORE(&cs->mux_active,0u);STORE(&cj->state,LIVE_JOB_FREE);return 0;
+  }
+  /* Dekker-safe zero-copy pin on cont_ring before reading entries/bytes. */
+  STORE(&cs->ring.mux_pin_seq,cj->au_start_seq);
+  __atomic_thread_fence(__ATOMIC_SEQ_CST);
+  uint64_t ev=LOAD(&cs->ring.evict_seq),bs=LOAD(&cs->ring.base_seq),nx=LOAD(&cs->ring.next_seq);
+  count=(cj->au_end_seq>cj->au_start_seq)?(unsigned)(cj->au_end_seq-cj->au_start_seq):0u;
+  if(!count || count>LIVE_MAX_FRAMES || ev>cj->au_start_seq || bs>cj->au_start_seq || cj->au_end_seq>nx || !cs->ring.data) {
+   STORE(&cs->ring.mux_pin_seq,UINT64_MAX);STORE(&cs->mux_active,0u);STORE(&cj->state,LIVE_JOB_FREE);
+   rt_log(&r->stream,now_us(),EV_MUX_ABORT,0x50494eu,cj->seq_id);
+   return live_cont_ready_jobs(cs)>0u?1:0;
+  }
+  for(unsigned i=0u;i<count;i++) {
+   const struct au_entry *e=cont_ring_entry(&cs->ring,cj->au_start_seq+i);
+   r->stream.frozen[i]=(live_input_au){cs->ring.data+e->offset,e->size,e->pts};
+  }
+  last_dur=cj->last_duration_us;
+  /* Lock-free continuous audio slice pin. */
+  STORE(&cs->audio_pin,1u);
+  __atomic_thread_fence(__ATOMIC_SEQ_CST);
+  uint32_t aep=LOAD(&r->audio_z8.resume_bridge);
+  struct live_audio_info ainfo={0};uint64_t afi=0u;
+  struct live_audio_window aw={cj->clip_start_us,cj->clip_end_us};
+  int arc=live_audio_window_info(&r->audio,aw,0,&ainfo,&afi);
+  if(arc==LAUDIO_GAP)arc=live_audio_window_info(&r->audio,aw,1,&ainfo,&afi);
+  if(!arc && ainfo.frames){
+   r->audio_info=ainfo;cs->mux_audio_epoch=aep;cs->mux_audio_first_idx=afi;cs->mux_audio_frames=ainfo.frames;audio=2u;
+  } else { r->audio_skipped++; audio=3u; }
+ } else {
+  uint32_t pending=2;
+  if(!__atomic_compare_exchange_n(&r->stream.job,&pending,3,0,__ATOMIC_ACQ_REL,__ATOMIC_RELAXED))return 0;
+  if(live_encode_cancel(r)){
+   rt_log(&r->stream,now_us(),EV_MUX_ABORT,LOAD(&r->crumb_pad),3u);
+   STORE(&r->stream.job,4);return 0;
+  }
+  count=r->stream.frozen_count;last_dur=r->stream.last_duration_us;audio=LOAD(&r->audio_phase);
  }
- unsigned count=r->stream.frozen_count;int rc=-1;unsigned cleanup=0;
+ int rc=-1;unsigned cleanup=0;
  live_transaction_workspace *work=r->stream.work;
  r->frame_encode_target=count;r->frame_encode_completed=0;r->frame_encode_started_us=0;r->frame_encode_finished_us=0;
  r->stream.mux_start_encoded=r->stream.encoded;
  live_native_file_context fc={.user=r,.cancelled=live_encode_cancel,.yield=live_encode_yield,.encode_event=live_encode_event};live_file_ops ops;live_native_file_ops(&ops,&fc);
  uint64_t mov_bytes=0;
  size_t i420_sz=(size_t)r->stream.width*r->stream.height*3u/2u;
- live_still_ticket still={.native_path=t.path,.native_size=t.size,.press_us=r->capture.press_us,.closed_and_registered=1,.has_jpeg=1,.volume_generation=t.card_epoch,
-  .preview_frame=live_stream_preview_frame,.preview_ctx=&r->stream,.preview_scratch=r->stream.preview_scratch,
-  .orient_out=&r->stream.preview_orient,.mov_bytes_out=&mov_bytes,
-  .io_buf=(r->stream.i420 && i420_sz>=524288u)?r->stream.i420:0,
-  .io_bytes=(r->stream.i420 && i420_sz>=524288u)?524288u:0u};
- r->stream.preview_orient=1;
+ live_still_ticket still={.native_path=t.path,.native_size=t.size,.press_us=job_press_us,.closed_and_registered=1,.has_jpeg=1,.volume_generation=t.card_epoch,
+  .preview_scratch=r->stream.preview_scratch,.mov_bytes_out=&mov_bytes};
+ if(cs) {
+  cs->mux_preview_slot=cj->preview_slot;cs->mux_preview_orient=1u;
+  still.preview_frame=cj->preview_valid?live_stream_preview_frame:0;
+  still.preview_ctx=&r->stream;still.orient_out=&cs->mux_preview_orient;
+  still.io_buf=cs->mux_io;still.io_bytes=cs->mux_io?LIVE_CONT_MUX_IO_BYTES:0u;
+  if(cs->ncdt_job_seq==cj->seq_id && cs->ncdt_len && cs->ncdt_frames==count) {
+   still.pre_udta=cs->ncdt_buf;still.pre_udta_bytes=cs->ncdt_len;
+   still.pre_udta_orient=(uint16_t)cs->ncdt_orient;still.pre_udta_audio=cs->ncdt_has_audio;
+  }
+ } else {
+  r->stream.preview_orient=1;
+  still.preview_frame=live_stream_preview_frame;still.preview_ctx=&r->stream;
+  still.orient_out=&r->stream.preview_orient;
+  still.io_buf=(r->stream.i420 && i420_sz>=524288u)?r->stream.i420:0;
+  still.io_bytes=(r->stream.i420 && i420_sz>=524288u)?524288u:0u;
+ }
  crumb(r,now_us(),31u /* v55 shutter hand-off */,LOAD(&r->shutter.phase)|(r->shutter.captured&255u)<<8|(r->shutter.played&255u)<<16|(r->shutter.completed&255u)<<24,
   (uint64_t)(r->shutter.cancelled&255u)|(uint64_t)(r->shutter.errors&255u)<<8|(uint64_t)(live_shutter_mute_get()&1u)<<16|(uint64_t)*(volatile uint8_t *)(uintptr_t)UINT64_C(0xa03bc7008)<<24|(uint64_t)(*(volatile uint32_t *)(uintptr_t)UINT64_C(0xa02d4cb48)&255u)<<32|(uint64_t)(r->audio_z8.phase&255u)<<40);
  crumb(r,now_us(),30u /* v28 EV_AUDIO */,(uint32_t)audio|(LOAD(&r->audio_phase)<<8)|((r->audio_error&0xffu)<<16),r->audio_starts);
- if(audio==2){still.audio_get=live_audio_ticket_get;still.audio_trak=live_audio_ticket_trak;
+ if(audio==2){still.audio_get=cs?live_audio_cont_get:live_audio_ticket_get;still.audio_trak=live_audio_ticket_trak;
   still.audio_ctx=r;still.audio_frames=r->audio_info.frames;r->audio_tracks++;}
- /* No synthetic PCM: a failed recording remains video-only and EV_AUDIO retains its status. */
- const char hex[]="0123456789ABCDEF";uint64_t seed=r->capture.press_us^((uint64_t)t.file_id<<32)^t.generation;
+ static const char hex[]="0123456789ABCDEF";uint64_t seed=job_press_us^((uint64_t)t.file_id<<32)^t.generation^(cs?((uint64_t)cj->seq_id<<48):0u);
  for(unsigned i=0,j=0;i<36;i++){if(i==8||i==13||i==18||i==23)still.uuid[i]='-';else{seed^=seed<<13;seed^=seed>>7;seed^=seed<<17;still.uuid[i]=hex[(seed>>(j++&15))&15];}}
- for(unsigned i=0;i<32;i++)r->debug_ticket_path[i]=t.path[i];
+ rt_copy(r->debug_ticket_path,t.path,32);
  char checkjpg[128],checkmov[128];r->debug_path_result=(uint32_t)(-live_paths(t.path,checkjpg,checkmov));
  {
-  /* v68/v70 telemetry crumbs (EV_DIAG1=32, EV_DIAG2=33, EV_DIAG3=34) for real-camera LIVELOG.BIN */
   const struct live_diag *D=&r->stream.diag;
   uint64_t avg_c=D->n_convert?D->sum_convert_us/D->n_convert:0;
   uint64_t max_c=D->max_convert_us>65535u?65535u:D->max_convert_us;
@@ -921,24 +1359,30 @@ static void live_try_encode(struct live_runtime *r) {
   crumb(r,dt,34u,(uint32_t)avg_in|((uint32_t)avg_wait<<16),
    (uint64_t)avg_out|((uint64_t)avg_parse<<16)|((uint64_t)(direct_cnt&0xffffu)<<32)|((uint64_t)(retrig_cnt&0xffffu)<<48));
  }
- live_log(&r->stream,now_us(),EV_MUX_BEGIN,count,t.generation);
- r->encode_started_us=now_us();rc=live_write_pair_aus(work,&ops,&still,r->stream.frozen,count,r->stream.width,r->stream.height,r->stream.last_duration_us,&cleanup);r->encode_finished_us=now_us();
+ rt_log(&r->stream,now_us(),EV_MUX_BEGIN,count,t.generation);
+ r->encode_started_us=now_us();rc=live_write_pair_aus(work,&ops,&still,r->stream.frozen,count,r->stream.width,r->stream.height,last_dur,&cleanup);r->encode_finished_us=now_us();
+ if(cs){STORE(&cs->ring.mux_pin_seq,UINT64_MAX);STORE(&cs->audio_pin,0u);}
  r->debug_fs_error=fc.last_native_error;r->debug_dir_stage=fc.dir_stage;
- for(unsigned i=0;i<128;i++)r->debug_dir_path[i]=fc.dir_path[i];
+ rt_copy(r->debug_dir_path,fc.dir_path,128);
  r->stream.cleanup_failed=cleanup;r->stream.mux_end_encoded=r->stream.encoded;
  r->transaction_error=(uint32_t)(-rc);if(!rc)r->transaction_count++;
  if(!rc && !live_encode_cancel(r) && !LOAD(&r->crumb_pad) && mov_bytes && (t.path[0]=='A'||t.path[0]=='B') && t.path[1]==':'){
-  /* Backup / JPEG+JPEG roles: the same still may also be written to the other card. */
   struct live_twin *tw=LIVE_TWIN;
   if(tw->magic!=LIVE_TWIN_MAGIC){for(unsigned i=0;i<sizeof(*tw);i++)((volatile uint8_t *)tw)[i]=0;tw->magic=LIVE_TWIN_MAGIC;}
-  for(unsigned i=0;i<32;i++)tw->source[i]=t.path[i];
-  for(unsigned i=0;i<36;i++)tw->uuid[i]=still.uuid[i];
+  rt_copy(tw->source,t.path,32);rt_copy(tw->uuid,still.uuid,36);
   tw->epoch=t.card_epoch;tw->floor=floor_at_pair;tw->mov_bytes=mov_bytes;
   tw->deadline_us=now_us()+20000000u;STORE(&tw->state,1);
  }
- if(!rc && !live_encode_cancel(r) && r->stream.dcim_copy && r->stream.frozen_bytes){
-  r->stream.dcim_result=(uint32_t)live_dcim_copy(&ops,t.path,checkmov,r->stream.frozen_bytes,524288u);
-  if(!r->stream.dcim_result)r->stream.dcim_copies++;live_log(&r->stream,now_us(),EV_DCIM,r->stream.dcim_result,(uint64_t)fc.last_native_error);}
- live_log(&r->stream,now_us(),EV_MUX_END,(uint32_t)(-rc),(uint64_t)fc.last_native_error|(uint64_t)fc.dir_stage<<32);
+ uint8_t *dcim_buf=cs?cs->mux_io:r->stream.frozen_bytes;
+ if(!rc && !live_encode_cancel(r) && r->stream.dcim_copy && dcim_buf){
+  r->stream.dcim_result=(uint32_t)live_dcim_copy(&ops,t.path,checkmov,dcim_buf,524288u);
+  if(!r->stream.dcim_result)r->stream.dcim_copies++;rt_log(&r->stream,now_us(),EV_DCIM,r->stream.dcim_result,(uint64_t)fc.last_native_error);}
+ rt_log(&r->stream,now_us(),EV_MUX_END,(uint32_t)(-rc),(uint64_t)fc.last_native_error|(uint64_t)fc.dir_stage<<32);
+ if(cs){
+  if(cs->ncdt_job_seq==cj->seq_id){cs->ncdt_job_seq=0;cs->ncdt_len=0;}
+  STORE(&cj->state,LIVE_JOB_FREE);STORE(&cs->mux_active,0u);
+  return live_cont_ready_jobs(cs)>0u?1:0;
+ }
  STORE(&r->stream.job,4);
+ return 0;
 }

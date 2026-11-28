@@ -40,6 +40,8 @@ typedef struct {
  /* V71.3: optional 64B-aligned cluster-multiple staging buffer (e.g. 512 KiB from idle i420);
   * NULL falls back to exact 256 KiB aligned slice of workspace->io. */
  uint8_t *io_buf; size_t io_bytes;
+ /* V71.7-r13: optional pre-encoded udta/NCDT box cached while awaiting JPG close. */
+ const uint8_t *pre_udta; size_t pre_udta_bytes; uint16_t pre_udta_orient; uint8_t pre_udta_audio;
 } live_still_ticket;
 typedef struct { const uint8_t *i420; uint64_t pts_us; } live_input_frame;
 /* Flat same-volume layout: LIVE/folder/stem.JPG|.MOV (importable pair) and

@@ -33,5 +33,8 @@ void live_ui_evf_flush(struct live_runtime *);
 _Atomic(void *) *live_ui_filmsim_context_slot(void);
 /* V71.7-r4: 1 iff livephoto.wlm is loaded & Fenestra phase==2 (0x401ccde4). */
 int livephoto_is_module_loaded(void);
+/* V71.7-r17: Standby pause overlay/UI gate and USB attach query. */
+void live_ui_set_standby_pause(uint32_t pause);
+uint32_t live_ui_usb_attached(void);
 #include "live_ipc.h"
 #endif

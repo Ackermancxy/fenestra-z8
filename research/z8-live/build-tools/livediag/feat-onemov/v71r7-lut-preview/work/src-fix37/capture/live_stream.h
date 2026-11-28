@@ -9,7 +9,22 @@
 #ifndef LIVE_IDR_US
 #define LIVE_IDR_US 500000u
 #endif
-#define LIVE_BITSTREAM_BYTES (8u*1024u*1024u)
+#define LIVE_BITSTREAM_BYTES       (8u*1024u*1024u)
+#define LIVE_TIER3_BITSTREAM_BYTES (6912u*1024u) /* 6.75 MiB: true 2-granule (<= 2 * 0xaec000) Tier-3 fallback */
+/* V71.7-r13 Model 2A: Continuous overlapping capture constants (zero extra Class 0x24 RAM:
+ * folding s->fr into c->descriptor frees 1 granule so c->descriptor grows 3g -> 4g cleanly). */
+#define LIVE_CONT_MAGIC            0x32434d4cu /* "LMC2" */
+#define LIVE_CONT_RING_BYTES       (24u*1024u*1024u)
+#define LIVE_CONT_RING_TIER2_BYTES (19u*1024u*1024u) /* Tier-2 3g contiguous fallback (same 3g footprint as r12) */
+#define LIVE_CONT_MIN_HEADROOM     (3584u*1024u) /* 3.5 MiB minimum headroom for new press */
+#define LIVE_CONT_MUX_IO_BYTES  (512u*1024u)  /* 512 KiB dedicated mux/twin staging I/O */
+#define LIVE_CONT_NCDT_CACHE    (384u*1024u)  /* 384 KiB pre-encoded Nikon udta/NCDT cache */
+#define LIVE_CONT_MAX_JOBS      4u
+#define LIVE_CONT_MAX_TICKETS   32u
+#define LIVE_CONT_PREVIEW_ROLL  2u
+#define LIVE_CONT_DEBOUNCE_US   150000u       /* 150 ms press debounce */
+#define LIVE_CONT_PHANTOM_US    350000u       /* 350 ms AF-S phantom-press prune (>=2 queued) */
+#define LIVE_CONT_JPG_WAIT_US   6000000u      /* 6 s JPG wait timeout in READY_TO_MUX */
 /* I420 preview frames kept alongside the bitstream for in-camera playback.
  * v37 stores them as JPEG pictures inside the Live MOV (codec/preview_writer.h),
  * not as a separate LVP file. Frozen with the clip: no pushes during mux. */
@@ -171,8 +186,110 @@ void live_flip_obs_ingest_snapshot(struct la_capture *c,struct live_stream *s,
  struct live_flip_obs *obs,uint64_t seq,uint64_t stamp,uint64_t now,uint32_t epoch,
  uintptr_t cur_y,uintptr_t cur_uv,uint32_t width,uint32_t height,
  uint32_t y_stride,uint32_t uv_stride);
+
+/* ===================== V71.7-r13 Model 2A Continuous Overlapping State ===================== */
+enum live_cap_job_state {
+ LIVE_JOB_FREE = 0u,
+ LIVE_JOB_POST_ROLL = 1u,
+ LIVE_JOB_READY_TO_MUX = 2u,
+ LIVE_JOB_MUXING = 3u,
+ LIVE_JOB_ABORTED = 4u
+};
+struct live_ticket {
+ uint64_t descriptor, generation, size, success_us;
+ uint32_t fd, file_id, card_epoch, open, success, closed;
+ char path[32];
+};
+struct live_press_req {
+ uint64_t press_us;
+ uint32_t ticket_floor;
+ uint32_t press_cancel_epoch;
+};
+struct live_cap_job {
+ uint32_t state;             /* atomic: live_cap_job_state */
+ uint32_t seq_id;            /* monotonic FIFO press order */
+ uint64_t press_us;
+ uint64_t clip_start_us;
+ uint64_t clip_end_us;
+ uint64_t au_start_seq;
+ uint64_t au_end_seq;        /* exclusive end seq once frozen */
+ uint64_t ready_since_us;
+ uint32_t ticket_floor;
+ uint32_t press_cancel_epoch;
+ uint32_t exp_confirmed;
+ uint32_t orient;
+ uint32_t last_duration_us;
+ uint32_t frozen_bytes;
+ uint8_t  preview_slot;      /* 0..3: immutable 1024x682 I420 snapshot */
+ uint8_t  preview_valid;
+ uint8_t  ncdt_ready;
+ uint8_t  pad0;
+};
+enum {
+ LIVE_CONT_MODE_M2A    = 0u, /* Model 2A Continuous [default] */
+ LIVE_CONT_MODE_LEGACY = 1u  /* Force Legacy Single-Shot */
+};
+enum {
+ LIVE_CONT_TIER_NONE   = 0u, /* unallocated */
+ LIVE_CONT_TIER_1_24M  = 1u, /* Tier-1 24 MiB [4g] */
+ LIVE_CONT_TIER_2_19M  = 2u, /* Tier-2 19 MiB [3g, same contiguous footprint as r12] */
+ LIVE_CONT_TIER_3_LEG  = 3u  /* Tier-3 Legacy Single-Shot Fallback */
+};
+struct live_cont_state {
+ uint32_t magic;
+ uint32_t runtime_mode;      /* atomic: 0 = Model 2A Continuous [default], 1 = Force Legacy Single-Shot */
+ uint32_t active_tier;       /* atomic: 0 = unallocated, 1 = Tier-1 24MiB, 2 = Tier-2 19MiB, 3 = Tier-3 Legacy */
+ uint32_t press_head;        /* atomic consumer index (worker) */
+ uint32_t press_tail;        /* atomic producer index (press_notify) */
+ uint32_t press_lock;        /* atomic non-blocking CAS lock */
+ uint64_t last_press_us;
+ struct live_press_req press_q[LIVE_CONT_MAX_JOBS];
+ struct live_cap_job jobs[LIVE_CONT_MAX_JOBS];
+ uint32_t job_seq_next;
+ uint32_t mux_active;        /* atomic: 1 while mux_worker owns a MUXING job */
+ uint32_t audio_pin;         /* atomic: 1 while mux_worker reads audio.ring */
+ uint32_t power_abort;       /* atomic: 1 on ev=14 power-down until ev=8/15 cancel */
+ uint32_t cur_ticket_gen;    /* atomic mirror of r->ticket_generation */
+ uint32_t ring_headroom_bytes;
+ uint32_t ring_slot_headroom;
+ uint32_t ring_warm;
+ uint32_t phantom_pruned;
+ uint32_t pin_drops;
+ uint32_t alloc_generation;
+ uint8_t *mux_io;            /* 512 KiB dedicated 64B-aligned I/O buffer */
+ uint8_t *job_previews;      /* 4 * LIVE_PREVIEW_FRAME immutable per-job snapshots */
+ uint8_t *ncdt_buf;          /* 384 KiB pre-encoded udta/NCDT cache */
+ uint32_t ncdt_job_seq, ncdt_len, ncdt_orient, ncdt_frames;
+ uint8_t  ncdt_has_audio, ncdt_pad[3];
+ uint32_t mux_preview_slot, mux_preview_orient;
+ uint32_t mux_audio_epoch, mux_audio_frames;
+ uint64_t mux_audio_first_idx;
+ struct live_cont_ring ring;
+ struct live_ticket ext_tickets[LIVE_CONT_MAX_TICKETS];
+};
+uint32_t live_cont_count_state(const struct live_cont_state *cs,uint32_t target);
+static inline uint32_t live_cont_active_jobs(const struct live_cont_state *cs) {
+ return live_cont_count_state(cs,0u);
+}
+static inline uint32_t live_cont_post_rolls(const struct live_cont_state *cs) {
+ return live_cont_count_state(cs,LIVE_JOB_POST_ROLL);
+}
+static inline uint32_t live_cont_ready_jobs(const struct live_cont_state *cs) {
+ return live_cont_count_state(cs,LIVE_JOB_READY_TO_MUX);
+}
+int live_au_ring_earliest_idr(const struct au_ring *r,uint64_t max_pts,unsigned *idx_out);
+int live_cont_has_work(const struct live_cont_state *cs);
+int live_cont_enabled(const struct live_cont_state *cs);
+int live_cont_can_accept(const struct live_cont_state *cs);
+void live_cont_init(struct live_cont_state *cs);
+/* Lock-free press admission into press_q (returns 1 accepted, 0 rejected). */
+int live_cont_press_push(struct live_cont_state *cs,uint64_t now,uint32_t ticket_floor,uint32_t cancel_epoch);
+/* Atomically abort all POST_ROLL and READY_TO_MUX jobs and drain press_q. */
+int live_cont_abort_pending(struct live_cont_state *cs);
+
 #ifndef LIVE_HOST_TEST
 struct live_flip_obs *la_stream_flip_obs(struct live_stream *s);
+struct live_cont_state *la_stream_cont(struct live_stream *s);
 void la_native_observe_flip(struct la_capture *c,struct live_stream *s,uint64_t now,uint64_t (*clock_us)(void));
 #else
 typedef void (*live_host_observe_fn)(struct la_capture *c,struct live_stream *s,
@@ -180,5 +297,7 @@ typedef void (*live_host_observe_fn)(struct la_capture *c,struct live_stream *s,
 void live_host_bind_flip_obs(struct live_flip_obs *obs);
 struct live_flip_obs *live_host_get_flip_obs(void);
 void live_host_set_observer(live_host_observe_fn fn);
+void live_host_bind_cont(struct live_cont_state *cs);
+struct live_cont_state *live_host_get_cont(void);
 #endif
 #endif

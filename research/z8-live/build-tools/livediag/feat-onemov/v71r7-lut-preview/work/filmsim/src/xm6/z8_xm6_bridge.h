@@ -59,6 +59,11 @@ struct z8_xm6_bridge;
 #define Z8_XM6_HDF_MODE_STILL_GENERAL   2U
 #define Z8_XM6_HDF_MODE_LIVE_EVF_256_YC 3U
 
+/* Slot 41 Ricoh HDF v2 fused grain + LBUF dual-DMA flags (exact match to ricoh_hdf_xm6_v2.h) */
+#define Z8_XM6_HDF_FLAG_FUSED_GTILE     0x01U
+#define Z8_XM6_HDF_FLAG_TEE_LBUF        0x02U
+#define Z8_XM6_HDF_FLAG_TEE_POST_GRAIN  0x04U
+
 /* Zf C3.01 FilmGrain constants (exact match to z8_zf_grain.c & Slot 39/40 ELF0) */
 #define Z8_XM6_ZF_MAP_DIM            83U
 #define Z8_XM6_ZF_TILE_PERIOD        5U
@@ -193,22 +198,26 @@ typedef struct {
     int32_t         bypass_flag;    /* +0x38 */
     uint8_t         level;          /* +0x3c: 0..3 */
     uint8_t         monochrome;     /* +0x3d: 0..1 */
-    uint8_t         mode;           /* +0x3e: 0=AUTO, 1=LIVE_256_YC, 2=STILL_GENERAL */
-    uint8_t         reserved_3f;    /* +0x3f: 0 */
+    uint8_t         mode;           /* +0x3e: 0=AUTO, 1=LIVE_256_YC, 2=STILL_GENERAL, 3=LIVE_EVF */
+    uint8_t         fused_flags;    /* +0x3f: Z8_XM6_HDF_FLAG_* bitmask */
     uint16_t        knee_q16;       /* +0x40: 0 -> default 22528 */
     uint16_t        neutrality_q8;  /* +0x42: 0xFFFF -> default 96 */
     uint16_t        ev_gain_q8;     /* +0x44: 256 (1.0x) */
     uint8_t         white[3];       /* +0x46..+0x48: {255, 255, 255} */
-    uint8_t         reserved_49[7]; /* +0x49..+0x4f: 0 */
+    uint8_t         reserved_49[3]; /* +0x49..+0x4b: 0 */
+    uint32_t        gtile_addr_hi;  /* +0x4c..+0x4f: 0 (32-bit DSP VA high word) */
     uint64_t        ext_work_addr;  /* +0x50: MUST be non-zero 64B-aligned 32-bit DSP VA */
     uint32_t        ext_work_bytes; /* +0x58: MUST be >= 524288 (Z8_XM6_HDF_EXT_WS_BYTES) */
-    uint32_t        reserved_5c;    /* +0x5c: 0 */
+    uint32_t        gtile_addr_lo;  /* +0x5c..+0x5f: 32-bit DSP VA of 512x256 int8 gtile */
 } Z8Xm6HdfIn;
 
 _Static_assert(sizeof(Z8Xm6HdfIn) == 0x60U, "Z8Xm6HdfIn must be 96 B");
 _Static_assert(offsetof(Z8Xm6HdfIn, bypass_flag) == 0x38U, "hdf.bypass_flag");
 _Static_assert(offsetof(Z8Xm6HdfIn, level) == 0x3cU, "hdf.level");
+_Static_assert(offsetof(Z8Xm6HdfIn, fused_flags) == 0x3fU, "hdf.fused_flags");
+_Static_assert(offsetof(Z8Xm6HdfIn, gtile_addr_hi) == 0x4cU, "hdf.gtile_addr_hi");
 _Static_assert(offsetof(Z8Xm6HdfIn, ext_work_addr) == 0x50U, "hdf.ext_work_addr");
+_Static_assert(offsetof(Z8Xm6HdfIn, gtile_addr_lo) == 0x5cU, "hdf.gtile_addr_lo");
 
 /* Stock Core 0 Opcode 12 (RGBLUT) compiled 1D separable curves & wire ABI */
 typedef struct {
@@ -413,6 +422,10 @@ int  z8_xm6_core0_arm_to_dsp32(const struct z8_xm6_bridge *b,
 /* Chunked <= 512 KiB D-Cache Clean+Invalidate (0x40d2b9c8) */
 void z8_xm6_dcache_civac(const struct z8_xm6_bridge *b, void *addr, uint32_t bytes);
 
+/* Fast invalidate-only D-Cache maintenance (4x unrolled dc ivac + dsb sy on bare metal;
+ * forwards to dcache_civac mock on host tests). */
+void z8_xm6_dcache_ivac(const struct z8_xm6_bridge *b, void *addr, uint32_t bytes);
+
 /* Exact Zf C3.01 18-level preset filler & SplitMix64 seed folder (bit-exact with z8_zf_grain.c) */
 uint32_t z8_xm6_fold_grain_seed(uint64_t shot_id);
 void z8_xm6_fill_grain_preset(Z8Xm6GrainIn *in,
@@ -453,9 +466,9 @@ int  z8_xm6_live_hdf_nv12(struct z8_xm6_bridge *b, uint8_t xm6_mode,
                           uint32_t y_stride, uint32_t c_stride,
                           uint8_t hdf_level);
 
-/* Layer 0 LCD Preview NV12 HDF (1024x682 ONLY, Slot 41 LIVE_256_YC, 25ms timeout, 0ms lock wait).
+/* Layer 0 Preview NV12 HDF (LCD 1024x682 LIVE_256_YC & EVF 1280x{850..856} LIVE_EVF_256_YC).
  * Strictly isolated from Live Photo's live_soft_disabled/live_timeout_streak so preview hiccups
- * NEVER degrade 30fps Live Photo or Still Photo XM6 acceleration. EVF 1280x852 returns FALLBACK. */
+ * NEVER degrade 30fps Live Photo or Still Photo XM6 acceleration. */
 int  z8_xm6_preview_hdf_nv12(struct z8_xm6_bridge *b, uint8_t xm6_mode,
                              uint8_t *y_cpu, uint8_t *c_cpu,
                              uint64_t y_dma, uint64_t c_dma,
@@ -463,13 +476,73 @@ int  z8_xm6_preview_hdf_nv12(struct z8_xm6_bridge *b, uint8_t xm6_mode,
                              uint32_t y_stride, uint32_t c_stride,
                              uint8_t hdf_level);
 
+/* V71.7-r12 Async Layer 0 Preview Token fused request/output ABI (shared with layer0_provider.h) */
+#ifndef V71R7_XM6_FUSED_REQ_MAGIC
+#define V71R7_XM6_FUSED_REQ_MAGIC       UINT32_C(0x52313246) /* "R12F" */
+#define V71R7_XM6_FUSED_REQ_GRAIN       0x01U
+#define V71R7_XM6_FUSED_REQ_TEE_LBUF    0x02U
+#define V71R7_XM6_FUSED_REQ_SKIP_IVAC   0x04U
+#define V71R7_XM6_FUSED_OUT_GRAIN       0x01U
+#define V71R7_XM6_FUSED_OUT_TEE_LBUF    0x02U
+#define V71R7_XM6_FUSED_OUT_POST_GRAIN  0x04U
+#endif
+
+/* V71.7-r8/r12 Async Layer 0 Preview NV12 HDF (Frame N / N+1 CPU2 <-> XM6 overlap + fused grain/tee). */
+typedef struct {
+    uint8_t *y_cpu;          /* +0x00 (8 B) */
+    uint8_t *c_cpu;          /* +0x08 (8 B) */
+    uint64_t t0_us;          /* +0x10 (8 B) */
+    uint32_t y_span;         /* +0x18 (4 B) */
+    uint32_t c_span;         /* +0x1c (4 B) */
+    uint32_t timeout_ms;     /* +0x20 (4 B) */
+    uint32_t active;         /* +0x24 (4 B) */
+    uint32_t fused_magic;    /* +0x28 (4 B) */
+    uint8_t  req_flags;      /* +0x2c (1 B) */
+    uint8_t  applied_flags;  /* +0x2d (1 B) */
+    int8_t   live_slot;      /* +0x2e (1 B) */
+    uint8_t  reserved_2f;    /* +0x2f (1 B) */
+    uint8_t *tee_y_cpu;      /* +0x30 (8 B) */
+    uint8_t *tee_c_cpu;      /* +0x38 (8 B) */
+} Z8Xm6AsyncPreviewToken;
+
+_Static_assert(sizeof(Z8Xm6AsyncPreviewToken) == 64U, "Z8Xm6AsyncPreviewToken == 64 B");
+_Static_assert(offsetof(Z8Xm6AsyncPreviewToken, fused_magic) == 0x28U, "tok.fused_magic");
+_Static_assert(offsetof(Z8Xm6AsyncPreviewToken, req_flags) == 0x2cU, "tok.req_flags");
+_Static_assert(offsetof(Z8Xm6AsyncPreviewToken, applied_flags) == 0x2dU, "tok.applied_flags");
+_Static_assert(offsetof(Z8Xm6AsyncPreviewToken, live_slot) == 0x2eU, "tok.live_slot");
+
+int  z8_xm6_preview_hdf_nv12_begin(struct z8_xm6_bridge *b, uint8_t xm6_mode,
+                                   uint8_t *y_cpu, uint8_t *c_cpu,
+                                   uint64_t y_dma, uint64_t c_dma,
+                                   uint32_t width, uint32_t height,
+                                   uint32_t y_stride, uint32_t c_stride,
+                                   uint8_t hdf_level,
+                                   Z8Xm6AsyncPreviewToken *tok_out);
+int  z8_xm6_preview_hdf_nv12_begin_ex(struct z8_xm6_bridge *b, uint8_t xm6_mode,
+                                      uint8_t *y_cpu, uint8_t *c_cpu,
+                                      uint64_t y_dma, uint64_t c_dma,
+                                      uint32_t width, uint32_t height,
+                                      uint32_t y_stride, uint32_t c_stride,
+                                      uint8_t hdf_level,
+                                      uint8_t fused_flags,
+                                      uint32_t gtile_dsp,
+                                      uint8_t *tee_y_cpu, uint8_t *tee_c_cpu,
+                                      uint32_t tee_y_dsp, uint32_t tee_c_dsp,
+                                      uint8_t req_flags,
+                                      uint8_t applied_flags,
+                                      int8_t live_slot,
+                                      Z8Xm6AsyncPreviewToken *tok_out);
+int  z8_xm6_preview_hdf_nv12_poll_done(struct z8_xm6_bridge *b);
+int  z8_xm6_preview_hdf_nv12_finish(struct z8_xm6_bridge *b,
+                                    Z8Xm6AsyncPreviewToken *tok);
+
 /* Telemetry & Control */
 void z8_xm6_record_still_ok(struct z8_xm6_bridge *b, uint64_t total_us);
 void z8_xm6_record_fallback(struct z8_xm6_bridge *b, uint16_t err_code);
 void z8_xm6_fill_status(const struct z8_xm6_bridge *b, uint8_t xm6_mode, Z8FilmSimStatus *st);
 void z8_xm6_reset_breaker(struct z8_xm6_bridge *b);
 void z8_xm6_clear_live_soft_backoff(struct z8_xm6_bridge *b);
-void z8_xm6_release_ext_ws(struct z8_xm6_bridge *b);
+int  z8_xm6_release_ext_ws(struct z8_xm6_bridge *b);
 void z8_xm6_set_pool_suspended(struct z8_xm6_bridge *b, uint32_t suspended);
 
 /* Off-screen 0-diff hardware self-test (Z8_FS_OP_XM6_DIAG, op 10) */

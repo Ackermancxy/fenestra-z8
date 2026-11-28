@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* V71.7 NV12 (4:2:0) 4 MiB Tagged YCbCr Cache Frame Kernels (Scalar & AArch64 NEON).
- * Adapted from Fenestra-Z8-C311-source/modules/lut_preview/layer0_color.h.
+/* V71.7-r11 NV12 (4:2:0) 4 MiB Pre-Filled Direct-Lookup 64x64x256 YCbCr LUT Kernels
+ * (Scalar & AArch64 NEON, zero-miss, zero-tag, 4-phase Bayer chroma dither, 0-diff).
  * Extended to support arbitrary y_stride / uv_stride (LCD 1024x682, EVF 1280x852, Live).
  */
 #ifndef V71R7_LAYER0_COLOR_H
@@ -32,8 +32,14 @@ typedef struct {
     uint32_t       dst_y_stride, dst_uv_stride; /* 0 -> defaults to width */
 } Layer0Frame;
 
-/* Grade NV12 rows [first, end) (even boundaries) using the 4 MiB tagged YCbCr cache.
- * Scalar and NEON implementations are bit-exact (0-diff). */
+/* V71.7-r11 pre-fill 4 MiB direct-lookup 64x64x256 YCbCr LUT for Cr slices [first_cr, end_cr).
+ * Layout: table[((cr6 << 14) | (cb6 << 8) | y)] = oy | (ocb << 8) | (ocr << 16). */
+void layer0_fill_direct_4mib(const JpegCube *cube, uint32_t *table,
+                             uint32_t first_cr, uint32_t end_cr);
+
+/* Grade NV12 rows [first, end) (even boundaries) using the pre-filled 4 MiB direct-lookup
+ * 64x64x256 YCbCr LUT with 4-phase spatial Bayer chroma dither (cube ignored when cache!=NULL).
+ * Scalar and V71.7-r11 pure-leaf AArch64 NEON 8x2 kernel are bit-exact (0-diff, 0 Q-spills). */
 void layer0_grade_nv12_planes(const JpegCube *cube, uint32_t *cache,
                               const Layer0Frame *frame, unsigned first, unsigned end);
 void layer0_grade_nv12_planes_neon(const JpegCube *cube, uint32_t *cache,
@@ -52,12 +58,13 @@ int  layer0_grade_nv12_rows_neon(const JpegCube *cube, uint32_t *cache,
                                  unsigned first_row, unsigned end_row,
                                  unsigned width, unsigned height);
 
-/* Scalar fallback for 2-row NV12 quads (called by NEON on cache tag miss / tail) */
-void layer0_grade_nv12_pair_scalar(const JpegCube *cube, uint32_t *cache,
+/* Scalar 2-row NV12 direct-lookup helper (called by NEON for narrow < 8 tails). */
+void layer0_grade_nv12_pair_direct(const uint32_t *table,
                                    const uint8_t *src_y, const uint8_t *src_y1,
                                    const uint8_t *src_uv,
                                    uint8_t *dst_y, uint8_t *dst_y1,
-                                   uint8_t *dst_uv, unsigned width);
+                                   uint8_t *dst_uv, unsigned width,
+                                   unsigned row_phase);
 
 /* V71.7-r7 528 KiB L2-Resident 64x64x33 Baked YCbCr 3D LUT (Scalar & NEON 0-diff) */
 void layer0_bake_ycbcr_64x64x33(const JpegCube *cube, uint32_t *table,
@@ -67,7 +74,9 @@ void layer0_grade_nv12_baked(const uint32_t *table, const Layer0Frame *frame,
 void layer0_grade_nv12_baked_neon(const uint32_t *table, const Layer0Frame *frame,
                                   unsigned first, unsigned end);
 
-/* V71.7-r7 AArch64 NEON streaming copy with optional inline dc ivac + dsb sy (0 Q-spills) */
+/* V71.7-r10 AArch64 NEON plane copy (0 Q-spills):
+ * do_dc_ivac bit0 = inline dc ivac + dsb sy on src;
+ * do_dc_ivac bit1 = 0: warm cacheable stp (default), 1: non-temporal stnp. */
 void layer0_copy_plane_neon(uint8_t *dst, const uint8_t *src, size_t bytes, int do_dc_ivac);
 
 #endif /* V71R7_LAYER0_COLOR_H */

@@ -72,7 +72,7 @@
 
 模式选择与各档码率预算见 [N-RAW 3:2 指南](opengate-nraw.md)。
 
-## 实况照片与胶片模拟套件（V71.7-r7）
+## 实况照片与胶片模拟套件（V71.7-r17）
 
 - **拍摄实况照片时必须等待 `◎LIVE` 保存结束再操作，否则有黑屏或死机风险。** 触发条件：按快门后 `◎LIVE` 仍在采集后半段（约 1.5 秒）或处于闪烁／`Busy` 保存封装阶段时，立即切换视频模式、反复按回放键（尤其开启原厂「图像查看」自动回放时）、关机、拔电池或热拔存储卡。后果：Wave5 硬件编码器正与原厂视频／回放模块交接（最长等待 3 秒排空），强行打断会直接丢弃本次实况 `.MOV`（及双卡副卡副本），极端情况下可能引发**黑屏、回放无响应或机身卡死**（需拔电池重启，并触发异常关机防变砖保护）。请等待 `◎LIVE` 恢复常亮就绪后再回放、切模式或关机；开机或返回取景后也请等待约 1.5 秒待 `◎LIVE` 就绪再拍。
 - **实况照片仅支持含 JPEG 的画质模式（纯 NEF 或 HEIF 无法生成实况）。** 触发条件：画质仅设为纯 RAW（`.NEF`）或开启 `SDR HEIF`／`HLG HEIF`（`.HIF`）而未同时保存 `.JPG`。后果：实况配对依赖 `.JPG` 写入凭证，纯 `.HIF` 会立刻中止封装，纯 `.NEF` 超时后丢弃实况短片；拍摄实况请务必选择 `JPEG` 或 `RAW + JPEG`。
@@ -82,7 +82,7 @@
 - **必须同时部署 FENESTRA/ 全部 6 个开源文件到存储卡根目录（颗粒需自备 ZF_GRAIN.BIN）。** 触发条件：仅刷入 `Z_8_NNNN.bin` 而漏拷 `FENESTRA/`（`STARTUP-Z8.0` 及 5 个 `.wlm` 插件），或未自行放置 `ZF_GRAIN.BIN`。后果：缺少 `STARTUP-Z8.0` 或 `.wlm` 会导致插件无法加载；缺少 `ZF_GRAIN.BIN` 时颗粒强度不生效（不影响 3D LUT、HDF 与实况照片）。在「已加载插件」中停用 `.wlm` 需重启机身生效。
 - **3D LUT 仅作用于预览、JPEG 与实况，不改动 NEF 且录像模式自动挂起。** 触发条件：加载 `.cube` 3D LUT（单文件上限 2 MiB，放于 `FENESTRA/LUTS/<分类>/` 或 `FENESTRA/`）后拍摄 RAW+JPEG，或切换至视频拍摄模式。后果：14-bit `.NEF` RAW 严格保持原厂 0 改动；超过 2 MiB 的 `.cube` 会被拒载；进入视频模式时 3D LUT 预览池自动挂起并释放为 `0 B`（视频录制不套用照片 LUT），切回照片模式自动恢复。
 - **升级、双卡与回退原厂固件前的使用注意事项。** 触发条件：刷机升级、双卡切换、停用插件或刷回原厂固件时操作不当。后果：刷回原厂或不含照片工具的固件前未将「选择图像区域」改回 FX 可能导致取景黑屏；升级后请删除根目录 `Z_8_NNNN.bin` 但保留 `FENESTRA/` 及 `.CFG` / `SC*.REC`；切勿同时启用两个同 ID 的 `.wlm`；双卡下需确保所选卡槽（`slotcard.wlm`）已插卡且包含 `FENESTRA/`；异常断电可能触发防变砖安全旁路，正常关机重启即可恢复。
-- **自动包含重定位后的全部四组 NFP v0.5.1 功能。** 触发条件：勾选 `live-filmsim` 构建固件（无论是否同时勾选其余四组）。后果：输出固件自动整合重定位至 `< 0x40B50000` 的视频录制、Log 色彩、照片工具与 RAW 预拍摄，`Pool #6` 保持 `0x001C2000` 超集，与未勾选本组时的上游原版偏移不混编；当前 `V71.7-r7` 仍处真机性能优化阶段，请勿用于不可替代的商业工作。
+- **自动包含重定位后的全部四组 NFP v0.5.1 功能。** 触发条件：勾选 `live-filmsim` 构建固件（无论是否同时勾选其余四组）。后果：输出固件自动整合重定位至 `< 0x40B50000` 的视频录制、Log 色彩、照片工具与 RAW 预拍摄，`Pool #6` 保持 `0x001C2000` 超集，与未勾选本组时的上游原版偏移不混编；`V71.7-r17` 已完成离线 Host/ARM64/QEMU 全量验证，尚待最终真机实测签收，请勿用于不可替代的商业工作。
 
 详情见 [实况照片与胶片模拟套件指南](live-filmsim.md)。
 
@@ -150,7 +150,7 @@ See the [still crop guide](photo-crop.md).
 - Compatibility metadata maps Fine to High and Basic to Normal for two-tier readers. Those labels cannot distinguish all four actual encoding grades.
 - Basic uses a 1.0-bit/pixel budget, with reduced fine texture observed in camera samples. 8.3K 3:2 High uses 2.5 bits/pixel versus 3.0 for ordinary 8.3K 30/25/24p High.
 
-### Live Photo & FilmSim Suite (V71.7-r7)
+### Live Photo & FilmSim Suite (V71.7-r17)
 
 - **Wait for `◎LIVE` to finish saving before playback, mode switch, power-off or card removal (freeze/black-screen risk).** Trigger: switching to Movie mode, repeatedly pressing Playback (especially with Image Review on), powering off, pulling the battery or ejecting a card while `◎LIVE` is still capturing post-roll (~1.5 s) or saving (`Busy`). Consequence: Wave5 hardware handoff (up to 3 s drain) is interrupted, aborting the `.MOV` (and secondary-card twin copy) and in edge cases risking a **black screen, unresponsive playback or camera hang** requiring a battery pull (which triggers boot-guard safe bypass). Always wait until `◎LIVE` returns to steady ready before switching modes, playing back or turning off the camera; also wait ~1.5 s after entering Live View for the pre-roll buffer to fill.
 - **Live Photo requires JPEG output (RAW-only `.NEF` or `.HIF` HEIF will not pair).** Trigger: shooting RAW-only (`.NEF`) or `SDR HEIF`/`HLG HEIF` (`.HIF`) without `.JPG`. Consequence: Live pairing requires a `.JPG` write ticket; `.HIF`-only aborts immediately and `.NEF`-only discards the clip after timeout. Use `JPEG` or `RAW + JPEG` for Live Photo.
@@ -160,6 +160,6 @@ See the [still crop guide](photo-crop.md).
 - **All 6 open-source files in `FENESTRA/` must be copied to the card root (supply `ZF_GRAIN.BIN` yourself for grain).** Trigger: flashing `Z_8_NNNN.bin` without copying `STARTUP-Z8.0` and the 5 `.wlm` plugins, or omitting `ZF_GRAIN.BIN`. Consequence: missing `STARTUP-Z8.0`/`.wlm` prevents plugins from loading; missing `ZF_GRAIN.BIN` disables film grain (3D LUT, HDF and Live Photo still work). Disabling a `.wlm` plugin takes effect after reboot.
 - **3D LUT applies to preview, JPEG and Live Photo only; `.NEF` is untouched and Movie mode suspends the pool.** Trigger: loading a `.cube` LUT (max 2 MiB per file under `FENESTRA/LUTS/<category>/` or `FENESTRA/`) for RAW+JPEG shooting or switching to Movie mode. Consequence: 14-bit `.NEF` stays bit-identical to stock; files over 2 MiB are rejected; entering Movie mode suspends the LUT workspace to `0 B` (video does not use photo LUTs) and restores it when returning to Photo mode.
 - **Upgrade, dual-card, plugin and rollback precautions.** Trigger: flashing, switching cards, disabling plugins or reverting to stock firmware. Consequence: failing to return Image Area to FX before flashing stock/non-photo-tools firmware can cause a black live-view screen; delete `Z_8_NNNN.bin` after updating while keeping `FENESTRA/`, `.CFG` and `SC*.REC`; never enable two `.wlm` files with the same ID; ensure the selected card slot in `slotcard.wlm` holds `FENESTRA/`; abnormal power loss can trigger boot-guard safe bypass until a clean power cycle.
-- **Selecting this group automatically includes all four relocated NFP v0.5.1 feature groups.** Trigger: selecting `live-filmsim` alone or with other groups. Consequence: outputs the complete V71.7-r7 image with Video Recording, Log Colour, Photo Tools and RAW Pre-capture relocated below `0x40B50000` (`Pool #6` at `0x001C2000`); V71.7-r7 is under active on-camera performance tuning and should not be used for irreplaceable work.
+- **Selecting this group automatically includes all four relocated NFP v0.5.1 feature groups.** Trigger: selecting `live-filmsim` alone or with other groups. Consequence: outputs the complete V71.7-r17 image with Video Recording, Log Colour, Photo Tools and RAW Pre-capture relocated below `0x40B50000` (`Pool #6` at `0x001C2000`); V71.7-r17 passes all offline Host/ARM64/QEMU suites and awaits final physical-camera sign-off — do not use for irreplaceable work.
 
 See the [Live Photo & FilmSim guide](live-filmsim.md#english).

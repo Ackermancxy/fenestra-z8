@@ -33,7 +33,7 @@ def main():
     if a.check and (a.output or a.version or a.tag != 'p0' or a.interactive or a.compiler or a.code_source != 'prebuilt'):
         ap.error('--check cannot be combined with output options')
     if a.interactive:
-        print('1: Video recording / 视频录制\n2: Log colour / Log 色彩\n3: Still photo tools / SDR HEIF＋照片裁切＋像素位移\n4: RAW pre-capture / RAW 预拍摄\n5: Live Photo & FilmSim Suite (V71.7-r7) / 实况照片与胶片模拟套件\n6: All / 全选')
+        print('1: Video recording / 视频录制\n2: Log colour / Log 色彩\n3: Still photo tools / SDR HEIF＋照片裁切＋像素位移\n4: RAW pre-capture / RAW 预拍摄\n5: Live Photo & FilmSim Suite (V71.7-r17) / 实况照片与胶片模拟套件\n6: All / 全选')
         choice=input('Select numbers separated by commas / 用逗号分隔 [1,2,3,4,5 or 6]: ').strip()
         parts=[v.strip() for v in choice.split(',')]
         require(parts and len(parts)==len(set(parts)) and (parts==['6'] or all(p in ('1','2','3','4','5') for p in parts)), 'Select 1,2,3,4,5 or 6 for all')

@@ -1,4 +1,4 @@
-"""Deterministic V71.7-r7 compressed delta overlay and FENESTRA asset exporter.
+"""Deterministic V71.7-r17 compressed delta overlay and FENESTRA asset exporter.
 
 Uses only Python stdlib modules included in macos/runtime.json.
 """
@@ -18,7 +18,7 @@ PROFILE_ID = 'z8-c311-v71r7-live-filmsim'
 EG_BYTES = 81807711
 MAGIC = b'Z8LF0001'
 
-VERSION_STR_AT = 0x0009B136     # 5 B: NN.NN
+VERSION_STR_AT = 0x0009C5A6     # 5 B: NN.NN (pb-fix37 Z 8 Ver.NN.NN)
 BUILD_ID_AT = 0x0009E060        # 4 B: Bootguard build_id (LE u32)
 CODE_VERSION_AT = 0x00EB29FC    # 12 B: public_words(version)
 RUNTIME_ID_AT = 0x014EAA90      # 8 B: NN.NN.tag
@@ -143,7 +143,7 @@ def export_fenestra(output_dir):
 
 
 def apply_overlay(eg, version, tag):
-    """Apply the verified V71.7-r7 overlay onto stock C3.11 EG and stamp identity/build_id/CRC."""
+    """Apply the verified V71.7-r17 overlay onto stock C3.11 EG and stamp identity/build_id/CRC."""
     meta = load_meta()
     _need(len(eg) == EG_BYTES and _sha(eg) == meta['stock_eg_sha256'],
           'Incompatible input: exact original C3.11 EG required')
@@ -170,15 +170,15 @@ def apply_overlay(eg, version, tag):
     # Recompute EG CRC-16/CCITT-XMODEM trailer.
     out[CRC16_AT:EG_BYTES] = binascii.crc_hqx(memoryview(out)[:-2], 0).to_bytes(2, 'big')
     result = bytes(out)
-    _need(binascii.crc_hqx(result, 0) == 0, 'Invalid final V71.7-r7 payload CRC')
+    _need(binascii.crc_hqx(result, 0) == 0, 'Invalid final V71.7-r17 payload CRC')
 
     # Verify all bytes outside declared spans + dynamic sites are untouched.
     all_windows = [(off, off + len(chunk)) for off, chunk in spans] + list(DYNAMIC_SITES)
     end = 0
     for lo, hi in sorted(all_windows):
-        _need(end <= lo and result[end:lo] == eg[end:lo], 'Change outside declared V71.7-r7 windows')
+        _need(end <= lo and result[end:lo] == eg[end:lo], 'Change outside declared V71.7-r17 windows')
         end = hi
-    _need(result[end:] == eg[end:], 'Unlisted final change in V71.7-r7 overlay')
+    _need(result[end:] == eg[end:], 'Unlisted final change in V71.7-r17 overlay')
 
     info = dict(
         profile_id=PROFILE_ID,

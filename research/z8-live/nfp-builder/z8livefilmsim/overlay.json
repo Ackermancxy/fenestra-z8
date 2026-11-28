@@ -1,24 +1,24 @@
 {
   "schema": 1,
   "id": "z8-c311-v71r7-live-filmsim",
-  "version": "v71.7-r7",
+  "version": "v71.7-r17",
   "stock_eg_sha256": "f85e0138e2f5e660ece8560de62e0d12cb795e0e14983e50f20b61dce906c46c",
   "reference_identity": "04.06.p0",
-  "reference_build_id": "0x8394568f",
-  "reference_eg_sha256": "29d6720098dabd5a16ffef08b3d2613ddd0e804dc1084e191ad1d02e701aab1a",
-  "reference_main_sha256": "362ee2a5491859a762b35ed8459cf22c212ae5babb38915daa15e3b801533c8a",
-  "reference_package_sha256": "eca451be7160945c098e2641f9daf11b9c6755aa4b8ab5c30bdcdd228a8ecfe4",
+  "reference_build_id": "0x03492697",
+  "reference_eg_sha256": "43bef5f6005f55b1ead2638c3bc356348fd2e4abb6a901553be3f3e729dcc605",
+  "reference_main_sha256": "9be010efd0c1db2026857287717d5586577c23e5809f7c37c53ca949a562678b",
+  "reference_package_sha256": "e9f84e16b3778e806f2b8f6a376ad0e876cbfce5ca02565a58c6273ca426e27a",
   "overlay_file": "overlay.zlib",
-  "overlay_bytes": 1753435,
-  "overlay_sha256": "7cfe9387bdff5e9065f053e51399f48b49dac6ea7be8b413562b63ae02740764",
-  "raw_bytes": 3263820,
-  "raw_sha256": "c88a9312bdebe9dabc086efa767360104e469b0294c0c5e51602b7bb908478fd",
+  "overlay_bytes": 1759282,
+  "overlay_sha256": "a9cab78a715f8eeb548fa406eb334dabd1d5747a2bfc14d6fdb64dd5bc72e19a",
+  "raw_bytes": 3278496,
+  "raw_sha256": "596d9f0396ce960a0516be44da8daf0e9e6ab1d53035f5c40c9fc7dcf2a0f4bf",
   "span_count": 1204,
-  "total_patch_bytes": 3254176,
+  "total_patch_bytes": 3268852,
   "dynamic_sites": [
     [
-      "0x9b136",
-      "0x9b13b"
+      "0x9c5a6",
+      "0x9c5ab"
     ],
     [
       "0x9e060",

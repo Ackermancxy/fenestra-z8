@@ -108,12 +108,12 @@ def verify_pair(original, candidate, features=None, *, expected_version=None, ex
         spans = []
         for off, chunk in overlay_spans:
             hi = off + len(chunk)
-            need(new[off:hi] == chunk, f'V71.7-r7 overlay bytes mismatch at {off:#x}')
+            need(new[off:hi] == chunk, f'V71.7-r17 overlay bytes mismatch at {off:#x}')
             spans.append((off, hi))
         spans.extend(DYNAMIC_SITES)
         end = 0
         for lo, hi in sorted(spans):
-            need(end <= lo and old[end:lo] == new[end:lo], 'Overlapping edits or change outside declared V71.7-r7 windows')
+            need(end <= lo and old[end:lo] == new[end:lo], 'Overlapping edits or change outside declared V71.7-r17 windows')
             end = hi
         need(old[end:] == new[end:], 'Unlisted final change')
         contract = verify_v71_contract(old, new)

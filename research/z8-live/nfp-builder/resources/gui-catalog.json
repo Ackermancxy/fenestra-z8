@@ -864,14 +864,14 @@
         "zh-Hant": "實況相片與底片模擬"
       },
       "summary": {
-        "en": "V71.7-r7 Live Photo, FilmSim, real-time 3D LUT preview, XM6 Grain/HDF and relocated NFP v0.5.1",
-        "zh-Hans": "V71.7-r7 实况照片、胶片模拟、实时 3D LUT 预览、XM6 颗粒／HDF 与重定位 NFP v0.5.1",
-        "zh-Hant": "V71.7-r7 實況相片、底片模擬、即時 3D LUT 預覽、XM6 顆粒／HDF 與重定位 NFP v0.5.1"
+        "en": "V71.7-r17 Live Photo, FilmSim, real-time 3D LUT preview, XM6 Grain/HDF and relocated NFP v0.5.1",
+        "zh-Hans": "V71.7-r17 实况照片、胶片模拟、实时 3D LUT 预览、XM6 颗粒／HDF 与重定位 NFP v0.5.1",
+        "zh-Hant": "V71.7-r17 實況相片、底片模擬、即時 3D LUT 預覽、XM6 顆粒／HDF 與重定位 NFP v0.5.1"
       },
       "intro": {
-        "en": "Adds the V71.7-r7 Live Photo, FilmSim and real-time 3D LUT preview suite with CEVA-XM6 hardware Film Grain and optical HDF, portrait toning, dual-slot routing and CJK extended fonts. Automatically includes all four relocated NFP v0.5.1 feature groups and exports the 6 open-source FENESTRA runtime files alongside the firmware.",
-        "zh-Hans": "集成 V71.7-r7 实况照片、胶片模拟与实时 3D LUT 预览套件，配备 CEVA-XM6 硬件胶片颗粒与光学柔焦 HDF、人像调色、双卡槽路由及中文扩展字库。自动包含重定位后的全部四组 NFP v0.5.1 功能，并在输出目录同步导出 6 个开源 FENESTRA 运行时文件。",
-        "zh-Hant": "整合 V71.7-r7 實況相片、底片模擬與即時 3D LUT 預覽套件，配備 CEVA-XM6 硬體底片顆粒與光學柔焦 HDF、人像調色、雙卡槽路由與中文擴充字庫。自動包含重定位後的全部四組 NFP v0.5.1 功能，並在輸出目錄同步匯出 6 個開源 FENESTRA 執行期檔案。"
+        "en": "Adds the V71.7-r17 Live Photo, FilmSim and real-time 3D LUT preview suite with CEVA-XM6 hardware Film Grain and optical HDF, portrait toning, dual-slot routing and CJK extended fonts. Automatically includes all four relocated NFP v0.5.1 feature groups and exports the 6 open-source FENESTRA runtime files alongside the firmware.",
+        "zh-Hans": "集成 V71.7-r17 实况照片、胶片模拟与实时 3D LUT 预览套件，配备 CEVA-XM6 硬件胶片颗粒与光学柔焦 HDF、人像调色、双卡槽路由及中文扩展字库。自动包含重定位后的全部四组 NFP v0.5.1 功能，并在输出目录同步导出 6 个开源 FENESTRA 运行时文件。",
+        "zh-Hant": "整合 V71.7-r17 實況相片、底片模擬與即時 3D LUT 預覽套件，配備 CEVA-XM6 硬體底片顆粒與光學柔焦 HDF、人像調色、雙卡槽路由與中文擴充字庫。自動包含重定位後的全部四組 NFP v0.5.1 功能，並在輸出目錄同步匯出 6 個開源 FENESTRA 執行期檔案。"
       },
       "includes": [
         {
@@ -1028,7 +1028,7 @@
             "zh-Hant": "自動包含重定位後的全部四組 NFP v0.5.1 功能"
           },
           "detail": {
-            "en": "Trigger: selecting this group alone or with other groups. Consequence: outputs the complete V71.7-r7 image with Video Recording, Log Colour, Photo Tools and RAW Pre-capture already integrated; still under on-camera tuning, do not use for irreplaceable work.",
+            "en": "Trigger: selecting this group alone or with other groups. Consequence: outputs the complete V71.7-r17 image with Video Recording, Log Colour, Photo Tools and RAW Pre-capture already integrated; awaiting final on-camera verification, do not use for irreplaceable work.",
             "zh-Hans": "触发条件：勾选本组（无论是否同时勾选其余四组）。后果：输出固件自动整合视频录制、Log 色彩、照片工具与 RAW 预拍摄；当前仍处于真机性能优化阶段，请勿用于不可替代的工作。",
             "zh-Hant": "觸發條件：勾選本組（無論是否同時勾選其餘四組）。後果：輸出韌體自動整合短片錄製、Log 色彩、相片工具與 RAW 預拍攝；目前仍處於實機效能最佳化階段，請勿用於不可取代的工作。"
           },

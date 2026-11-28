@@ -1,4 +1,4 @@
-"""V71.7-r7 Live Photo, FilmSim, LUT Preview & XM6 overlay package for Nikon Z8 C3.11."""
+"""V71.7-r17 Live Photo, FilmSim, LUT Preview & XM6 overlay package for Nikon Z8 C3.11."""
 from .overlay import (
     DYNAMIC_SITES,
     FEATURE_ID,

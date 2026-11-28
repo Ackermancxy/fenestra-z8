@@ -1,4 +1,4 @@
-"""Independent structural contract checks for the V71.7-r7 Live Photo & FilmSim suite."""
+"""Independent structural contract checks for the V71.7-r17 Live Photo & FilmSim suite."""
 import struct
 from .overlay import (
     BUILD_ID_AT,
@@ -19,7 +19,7 @@ XM6_ELF0_OFF = 0x0151CAA0
 
 def _need(ok, message):
     if not ok:
-        raise ValueError('V71.7-r7 contract: ' + message)
+        raise ValueError('V71.7-r17 contract: ' + message)
 
 
 def _branch_target(word, va):
@@ -28,7 +28,7 @@ def _branch_target(word, va):
 
 
 def verify_contract(old_eg, new_eg):
-    """Verify key V71.7-r7 invariants on the generated EG payload."""
+    """Verify key V71.7-r17 invariants on the generated EG payload."""
     _need(len(old_eg) == EG_BYTES and len(new_eg) == EG_BYTES, 'EG payload length mismatch')
     read = lambda buf, fmt, at: struct.unpack_from(fmt, buf, at)
 
@@ -79,14 +79,14 @@ def verify_contract(old_eg, new_eg):
     _need((pb_word >> 26) == 0x05 and _branch_target(pb_word, PLAYBACK_FIT_SITE) == PLAYBACK_FIT_TARGET,
           f'PLAYBACK_FIT branch at {PLAYBACK_FIT_SITE:#x} must target {PLAYBACK_FIT_TARGET:#x}')
 
-    # 5. Bootguard build_id validity + 5-byte version string at 0x0009B136.
+    # 5. Bootguard build_id validity + 5-byte version string at VERSION_STR_AT.
     stored_bid = read(new_eg, '<I', BUILD_ID_AT)[0]
     expected_bid = compute_build_id(memoryview(new_eg)[:-2])
     _need((stored_bid & 0x01000000) != 0 and stored_bid == expected_bid,
           f'Bootguard build_id mismatch: stored={stored_bid:#x}, expected={expected_bid:#x}')
     identity = new_eg[RUNTIME_ID_AT:RUNTIME_ID_AT + 8]
     _need(new_eg[VERSION_STR_AT:VERSION_STR_AT + 5] == identity[:5],
-          '0x0009B136 version string mismatch')
+          f'{VERSION_STR_AT:#010x} version string mismatch')
 
     # 6. XM6 Core 0 ELF0 magic, class, PHDR count, and Slots 39/40/41 entries.
     _need(new_eg[XM6_ELF0_OFF:XM6_ELF0_OFF + 4] == b'\x7fELF' and new_eg[XM6_ELF0_OFF + 4] == 1,

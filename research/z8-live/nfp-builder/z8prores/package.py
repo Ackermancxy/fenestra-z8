@@ -59,7 +59,7 @@ def recover_tables(encoded, zero=0xB10000):
 
 
 def _decode_body(raw):
-    """Try stock zero window 0xB10000 first; fall back to 0x11E0000 if 0xB10000 is non-zero (e.g. V71.7-r7)."""
+    """Try stock zero window 0xB10000 first; fall back to 0x11E0000 if 0xB10000 is non-zero (e.g. V71.7-r17)."""
     encoded = raw[32:]
     for zero in (0xB10000, 0x11E0000):
         tables = recover_tables(encoded, zero)

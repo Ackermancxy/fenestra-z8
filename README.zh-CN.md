@@ -7,21 +7,22 @@
 1. **基础核心框架与 `.wlm` 插件开发 SDK（根目录 `src/`、`host/`、`examples/`、`modules/`）**
    在 Z8 原厂设定菜单中注入纯净 7 行 **Fenestra** 与顶层 **插件管理**（`Plugin Manager`）入口，提供异常关机防变砖保护、存储卡 `.wlm` 模块动态加载、C 语言 UI / OpenVG 绘图 SDK，以及受限的 `INFO` 主机调试桥。
 2. **集成固件研究与公开构建归档（`research/z8-live/`，含 `from-stock` `v36`、`feat-onemov/` `V62` 与 `v71r7-lut-preview`）**
-   归档从原厂 `Z_8_0311.bin` 一键重现 `v36` 集成固件基线的完整脚本、演进至 `V62` 的公开补丁，以及最新 **`V71.7-r7`** 原厂照片拍摄菜单 LUT 浏览器与 5 款内置 `.wlm` 插件源码。
-3. **`V71.7-r7` 全功能演进线（`Z8-v71.7r7-LutPreview-362ee2a5`，内部标识 `04.06.p0`，Bootguard Build ID `0x8394568f`）**
-   基于同一 Z8 `C3.11` 底座，集齐以下核心能力与四项流畅度根修：
-   - **实时 3D LUT 预览（EVF + 背屏 + 45.4MP JPEG + 实况照片）**：原生接入 **照片拍摄菜单第 47 项（`选择 LUT` / `Select LUT`）** 分类与 `.cube` 浏览器 + 独立 **`lut.wlm`** 插件；`r7` 新增 **528 KiB L2 常驻预烘焙 `64×64×33` YCbCr 3D LUT**（从 `stage_cpu + 0x80000` 未使用尾部切出，**零堆增长**，Class `0x24` 严格保持 `0xE8C000`）、内联 NEON 平面拷贝与融合颗粒缓存清洗；支持冷重启自动恢复、录像模式 `0 B` 内存挂起，**14-bit `.NEF` RAW 严格 0 改动**。
-   - **EXPEED 7 CEVA-XM6 硬件 DSP 加速（`Slot 39/40/41`）**：原地共存于原厂 `z8_xm6_elf0.elf`（`51/51` `dcli.exe` 仿真通过，`0-diff` 位精确），自带零风险自动回退 ARM NEON 熔断器与机内一键自检（导出 `XM6_DIAG.LOG`）；`r7` 拆分静态就绪与持锁后邮箱空闲等待（最长 `16 ms` + `dly_tsk(0)` 交接）并将 IOMMU/D-Cache 提前到锁前，根除 `V71.7-r6` 实测约 `21–22.5%` 的 `ERR_NOT_READY` 回退。
-   - **反向「Layer 0 → Live」单通道共享 + 快门后 45MP 静图顺延**：EVF（`1280×852`）与背屏（`1024×682`）均在 HDF 后、颗粒前直接将已调色+HDF 的 NV12 推入 Live `LBUF`（`FS_TB_GRADED_READY`），消除 CPU2 与 XM6 重复计算并解除背屏 30 fps 封顶；快门后在 Live post-roll 期间自动顺延 45.4MP 静图处理（硬上限 `1.65 s`，连拍满槽自动旁路），根除快门后实况 `.MOV` 冻结。
-   - **纯净 7 行 `Fenestra` 主菜单 + 5 款内置三语 `.wlm` 插件**：`filmsim.wlm`、`livephoto.wlm`、`lut.wlm`、`slotcard.wlm`、`portrait.wlm` 全部统一配备 `调试设置` 子页与简/繁/英热切换，同时保留 **C64 原生云创图标（`[FC]C-10..C-64`）** 与 **上游 NFP `v0.5.1`（`25fefa1`）**。
+   归档从原厂 `Z_8_0311.bin` 一键重现 `v36` 集成固件基线的完整脚本、演进至 `V62` 的公开补丁，以及最新 **`V71.7-r17`** 原厂照片拍摄菜单 LUT 浏览器与 5 款内置 `.wlm` 插件源码。
+3. **`V71.7-r17` 全功能演进线（`Z8-v71.7r17-LutPreview-9be010ef`，内部标识 `04.06.p0`，Bootguard Build ID `0x03492697`）**
+   基于同一 Z8 `C3.11` 底座，集成 `r8`–`r17` 全部真机驱动升级与稳定性根修：
+   - **实时 3D LUT 预览与 60 fps EVF 均匀节拍**：原生接入 **照片拍摄菜单第 47 项（`选择 LUT`）** + **`lut.wlm`**，采用 **528 KiB L2 常驻预烘焙 `64×64×33` YCbCr 3D LUT**（零堆增长）、FIFO 有序双就绪送显、自旋锁防闪原厂帧、后台静图渲染期间保持 LUT/HDF/颗粒预览不消失、录像模式 `0 B` 挂起，**14-bit `.NEF` RAW 严格 0 改动**。
+   - **融合 EXPEED 7 CEVA-XM6 硬件 DSP（`Slot 39/40/41`）**：融合 Zf 颗粒 + LBUF 双 DMA（`.text.z8fx = 147,424 / 158,336 B`，`.rodata.z8fx = 1,952 / 2,048 B`，**`57/57` `dcli.exe` 通过**），原地共存于原厂 `z8_xm6_elf0.elf`，具备零风险自动回退 ARM NEON 与锁前排队去竞争。
+   - **连续实况照片（Model 2A 4 并发重叠连拍）与稳定 EVF/LCD 顶栏图标**：24 MiB L1 环形缓冲（三级自动内存回退）支持 4 并发重叠实况连拍，修复 JPG 配对票据去重、EVF/LCD 顶栏 `◎LIVE` 图标挂载与 `LIVE_BUSY` 加载态显示，以及快门后 45.4MP 静图顺延。
+   - **息屏唤醒、NVRAM 参数保活与连拍回放排空加固（`r17`）**：根除息屏半按唤醒异常关机与开机参数回退、安全停放 `BOOT-Z8.FLAG` 避免息屏中途写卡、以及连拍切回放（Pool-Switch）时的缓冲安全排空。
+   - **纯净 7 行 `Fenestra` 主菜单 + 5 款内置三语 `.wlm` 插件**：`filmsim.wlm`、`livephoto.wlm`、`lut.wlm`、`slotcard.wlm`、`portrait.wlm` 统一配备 `调试设置` 子页与简/繁/英热切换，并完整保留 **C64 原生云创图标（`[FC]C-10..C-64`）** 与 **上游 NFP `v0.5.1`（`25fefa1`）**。
 
 > [!IMPORTANT]
 > **编译、升级与验收边界必读**
 > - **不分发专有文件**：本仓库**不分发**任何预编译固件二进制（`.bin` / `.main`）、Nikon 密钥或提取出的 `ZF_GRAIN.BIN` / `.cube` 素材，你必须自行准备官方 Nikon Z8 `C3.11` 原厂固件（`Z_8_0311.bin` 或提取的 `MAIN`）。
-> - **分清公开构建范围**：根目录 `host/build_z8_core.py` 生成的是**仅供 [`z8-qemu`](https://github.com/YCX81/z8-qemu) 模拟器运行的裸 `MAIN` 镜像**，**严禁**当作升级包刷机；`research/z8-live/from-stock/build.py` 仅凭原厂 `Z_8_0311.bin` 即可重现 `v36`；**[`research/z8-live/from-stock-v71r7/build.py`](research/z8-live/from-stock-v71r7/README.md)** 现已支持**在单机 Linux/WSL 下仅凭原厂 `Z_8_0311.bin` 逐字节从零重建完整 `V71.7-r7`**（`main.main` `362ee2a5...` 与 `Z_8_0406.bin` `eca451be...`，零私有中间固件依赖，并支持 `--no-xm6` 纯 `clang` 构建与 `--skip-fontzh`）。
-> - **真机 vs 仿真验证诚实状态（`V71.7-r7`：`physical_camera_verified = false`）**：
->   - `V71.1–V71.6` 在实体 Nikon Z8 上的实拍、USB 只读探针与 Live `.MOV` 取证直接驱动了 `V71.7-r7` 的四项核心流畅度根修。
->   - **`V71.7-r7`（`362ee2a5`，Bootguard `0x8394568f`）** 已通过全部自动化验证——**CEVA-XM6 `dcli.exe` 51/51 PASS**、**0-Q-Spill 静态审计（1,114 函数，0 spill）**、**Host ASan+UBSan 全套（`lut_core` 8/8、`xm6_bridge` 9/9、`layer0` 9/9、`photo_menu` 6/6）**、**6 套 ARM64/Unicorn 套件**（含 5 插件 0 缺字审计）以及 **两套整机 QEMU 验收（`#19-r7` 14/14 PASS、`#20-r7` 13/13 PASS）**；当前明确标记为 **`physical_camera_verified = false`**，待真机刷写并复测 EVF/背屏帧率、XM6 回退率与实拍 Live `.MOV` 后半段帧率。
+> - **分清公开构建范围**：根目录 `host/build_z8_core.py` 生成的是**仅供 [`z8-qemu`](https://github.com/YCX81/z8-qemu) 模拟器运行的裸 `MAIN` 镜像**，**严禁**当作升级包刷机；`research/z8-live/from-stock/build.py` 仅凭原厂 `Z_8_0311.bin` 即可重现 `v36`；**[`research/z8-live/from-stock-v71r7/build.py`](research/z8-live/from-stock-v71r7/README.md)** 现已支持**在单机 Linux/WSL 下仅凭原厂 `Z_8_0311.bin` 逐字节从零重建完整 `V71.7-r17`**（`main.main` `9be010ef...` 与 `Z_8_0406.bin` `e9f84e16...`，零私有中间固件依赖，并支持 `--no-xm6` 纯 `clang` 构建与 `--skip-fontzh`）。
+> - **真机 vs 仿真验证诚实状态（`V71.7-r17`：`physical_camera_verified = false`）**：
+>   - `V71.1–V71.7-r16` 在实体 Nikon Z8 上的实拍与 USB 只读探针取证直接驱动了 `r8`–`r17` 全部根修。
+>   - **`V71.7-r17`（`9be010ef`，Bootguard `0x03492697`）** 已通过全部自动化验证——**CEVA-XM6 `dcli.exe` 57/57 PASS**、**0-Q-Spill 静态审计（1,549 函数，0 spill）**、**Host ASan+UBSan 72/72 PASS**、**11 套 ARM64/Unicorn 套件全通过**（含 `r17_fixes_arm` 36/36 与 5 插件 0 缺字审计）以及 **三套整机 QEMU 验收 72/72 PASS（`#19-r17` 14/14、`#20-r17` 17/17、`#21-r17` 41/41）**；当前明确标记为 **`physical_camera_verified = false`**，待最终真机实测签收。
 
 ---
 
@@ -133,8 +134,8 @@
 ```
 
 > [!TIP]
-> **安全升级至 `V71.7-r7`（`Z8-v71.7r7-LutPreview-362ee2a5`）**
-> - **从 `V71.7-r6` 升级**：卡内 `FENESTRA/` 全部 7 个文件与 `r6` 逐字节一致，**仅需刷入新的 `Z_8_0406.bin`**，升级完成后删除即可。
+> **安全升级至 `V71.7-r17`（`Z8-v71.7r17-LutPreview-9be010ef`）**
+> - **从 `V71.7-r6`–`r16` 升级**：卡内 `FENESTRA/` 全部 7 个文件与 `r6`–`r16` 逐字节一致，**仅需刷入新的 `Z_8_0406.bin`**，升级完成后删除即可。
 > - **从 `V71.7-r5` 或更早版本（`V71.5` / `V71.2` / `V62`）升级**：请完整覆盖卡内 `FENESTRA/` 全部 7 个发行文件并刷入 `Z_8_0406.bin`。
 > - **请始终保留** `DCIM/`、`LIVE/`、`LIVEDATA/`、`FENESTRA/LUTS/`、`FXPHOTO*.CFG`、`FXLUT*.CFG`、`FLMSIM*.CFG`、`FLMREC*.CFG`、`SLTCARD*.CFG`、`SCSEL*.CFG`、`SC*.REC` 与 `live-z8.*`。
 
@@ -185,12 +186,11 @@ python -B research/z8-live/from-stock/build.py \
 `research/z8-live/nfp-builder/`（基于上游 [XinmiaoZhao/NikonFirmwarePatch](https://github.com/XinmiaoZhao/NikonFirmwarePatch) `v0.5.1` `25fefa1`，保留 `GPL-3.0-only` 许可）同时兼容上游的 **CLI 命令行工具包** 与 **Apple 芯片 macOS 图形界面 App（`Z8 Patch Builder`，macOS 14+）**，可直接基于用户自备的原厂 `Z_8_0311.bin`（`99,051,117 B`，SHA-256 `d67413c2...`）离线构建并独立核验固件（无需 WSL 或 QEMU）：
 
 - **上游四组功能 100% 逐字节兼容**：`video-recording`、`log-colour`、`still-photo-tools`、`raw-precapture` 全部 15 种组合均保留上游 20 份源码匹配的预编译单元，不勾选 `live-filmsim` 时输出与官方 `NikonFirmwarePatch v0.5.1` **逐字节一致**。
-- **新增第 5 功能组 `live-filmsim`（`V71.7-r7` 全家桶）**：完整包含重定位至 `< 0x40B50000` 的全套 4 组 NFP `v0.5.1` + `V71.7-r7` 实况照片 / 胶片模拟 / 实时 3D LUT 预览 / XM6 硬件 HDF / 竖屏录像 / 中文字库 / 双卡 C64 / Fenestra Core；支持任意 `--version NN.NN --tag tD`（自动重签 4 处原厂版本位、`0x401FB136` 与 Bootguard `0x401FE060`），并自动导出 6 个开源 `FENESTRA/` 运行时文件（`STARTUP-Z8.0` + 5 个 `.wlm` 插件；如需 Zf 银盐颗粒请自备 `ZF_GRAIN.BIN` 放入存储卡 `FENESTRA/`）。
-- **macOS App（`NikonFirmwarePatch-v71.7-r7-macOS.dmg`）**：内置同版工具包、精简 CPython 3.12.16 与 `capstone 5.0.7`，提供第 5 张功能卡片 `live-filmsim`（含 4 步交互演示动画、简/繁/英三语切换），并按顺序执行「输入核对 → 构建固件 → 独立 `verify.py` 核验 → 读回 `.bin` 与 `FENESTRA/` 逐文件 SHA-256 校验」。
+- **新增第 5 功能组 `live-filmsim`（`V71.7-r17` 全家桶）**：完整包含重定位至 `< 0x40B50000` 的全套 4 组 NFP `v0.5.1` + `V71.7-r17` 连续实况照片 / 胶片模拟 / 实时 3D LUT 预览 / 融合 XM6 颗粒与 HDF / 竖屏录像 / 中文字库 / 双卡 C64 / Fenestra Core；支持任意 `--version NN.NN --tag tD`（自动重签 4 处原厂版本位、`0x401FC5A6` 与 Bootguard `0x401FE060`），并自动导出 6 个开源 `FENESTRA/` 运行时文件（`STARTUP-Z8.0` + 5 个 `.wlm` 插件；如需 Zf 银盐颗粒请自备 `ZF_GRAIN.BIN` 放入存储卡 `FENESTRA/`）。
+- **macOS App（`Z8 Patch Builder`）**：内置同版工具包、精简 CPython 3.12.16 与 `capstone 5.0.7`，提供第 5 张功能卡片 `live-filmsim`（含 4 步交互演示动画、简/繁/英三语切换），并按顺序执行「输入核对 → 构建固件 → 独立 `verify.py` 核验 → 读回 `.bin` 与 `FENESTRA/` 逐文件 SHA-256 校验」。
 
 ```bash
-# 方式 A：直接从 GitHub Release（v71.7-r7）下载 NikonFirmwarePatch-v71.7-r7-macOS.dmg（macOS 14+ Apple 芯片）
-#        或解压 NikonFirmwarePatch-v71.7-r7-toolkit.zip 后运行 CLI：
+# 方式 A：直接运行 research/z8-live/nfp-builder/ CLI：
 python3 -m venv .venv && source .venv/bin/activate
 python -m pip install -r requirements.txt
 python patch.py Z_8_0311.bin --check
@@ -199,31 +199,30 @@ python patch.py Z_8_0311.bin --check
 python patch.py Z_8_0311.bin --features video-recording log-colour still-photo-tools raw-precapture \
   --version 04.08 --tag p0 --output build/nfp-all
 
-# 构建完整 V71.7-r7（含重定位 NFP v0.5.1 + 实况/胶片模拟/LUT/XM6 + 导出 FENESTRA/）
-python patch.py Z_8_0311.bin --features live-filmsim --version 04.06 --tag p0 --output build/v71r7
+# 构建完整 V71.7-r17（含重定位 NFP v0.5.1 + 实况/胶片模拟/LUT/XM6 + 导出 FENESTRA/）
+python patch.py Z_8_0311.bin --features live-filmsim --version 04.06 --tag p0 --output build/v71r17
 
-# 方式 B：从本仓库源码自建 v71.7-r7 工具包 ZIP 与 macOS DMG（需 Apple clang 21.0.0 与 Swift 6.3+）
+# 方式 B：从本仓库源码自建 v71.7-r17 工具包 ZIP 与 macOS DMG（需 Apple clang 21.0.0 与 Swift 6.3+）
 cd research/z8-live/nfp-builder
-python3 -B tools/build_release.py --tag v71.7-r7 --output /tmp/z8-toolkit
+python3 -B tools/build_release.py --tag v71.7-r17 --output /tmp/z8-toolkit
 python3 -B macos/scripts/build_app.py \
-  --toolkit-zip /tmp/z8-toolkit/NikonFirmwarePatch-v71.7-r7-toolkit.zip \
+  --toolkit-zip /tmp/z8-toolkit/NikonFirmwarePatch-v71.7-r17-toolkit.zip \
   --output /tmp/z8-app
 ```
 
 ---
 
-## `V71.7-r7` 验证回执与常见注意事项
+## `V71.7-r17` 验证回执与常见注意事项
 
 | 验证套件 | 结果 | 核验内容 |
 | :--- | :---: | :--- |
-| **CEVA-XM6 `dcli.exe` 周期精确仿真** | **51/51 PASS** | GRAIN `25/25` + HDF `26/26` `0-diff`（`.text.z8fx = 156,736 / 158,336 B`，`.rodata.z8fx = 2,016 / 2,048 B`）。 |
-| **0-Q-Spill 静态审计** | **PASS（`0` spill）** | `1,114` 个链接函数全量审计，`q_spills = 0`。 |
-| **Host ASan + UBSan 套件** | **全通过** | `lut_core` 8/8（528 KiB 烘焙 LUT NEON==Scalar `0-diff`/PSNR/SMP/NEON 拷贝）、`xm6_bridge` 9/9（锁前排队 0 回退/反向 Layer 0→Live/快门后顺延/颗粒融合清洗）、`layer0` 9/9、`photo_menu` 6/6。 |
-| **ARM64 / Unicorn 套件（6 套）** | **全通过** | Suite #5 FontCJK（3,755/3,755 简繁 + ops 13..16）、Suite #14 Layer0（63 项）、XM6 Bridge（124 项，0 违规调用）、Suite #4 FilmSim（70 项）、Suite #2 HangFix、5-WLM 0 缺字审计。 |
-| **Whole-Guest QEMU `#19-r7`** | **14/14 PASS** | 纯净 Fenestra 7 行 + 5 插件 + XM6 自检/持久化/回退（`z8_unk = 0`、`panic = 0`）。 |
-| **Whole-Guest QEMU `#20-r7`** | **13/13 PASS** | Row 47 流式 `.cube` LUT + Layer 0 528 KiB 预烘焙 LUT + Still + Movie 挂起 `0 B` + 重启恢复/清除（`z8_unk = 0`、`panic = 0`）。 |
-| **NFP `v0.5.1` 兼容 CLI + macOS App（`v71.7-r7`）** | **17/17 PASS** | `validate_gui_catalog` + `sync_strings` + `Z8 Patch Builder.app --self-test` 全过；上游 15 组合 App↔CLI 逐字节一致、`live-filmsim`（含 `FENESTRA/`）逐字节一致、源码编译一致与 4 项负控全过。 |
-| **实体 Nikon Z8 真机验收** | **`physical_camera_verified = false`** | `V71.1–V71.6` 真机实测与 USB 取证驱动了 `r7` 四项根修；**`V71.7-r7`（`362ee2a5`）待真机刷入后复测 EVF/背屏帧率、XM6 回退率与实拍 Live `.MOV` 后半段帧率**。 |
+| **CEVA-XM6 `dcli.exe` 周期精确仿真** | **57/57 PASS** | 融合 GRAIN+LBUF 双 DMA + HDF `0-diff`（`.text.z8fx = 147,424 / 158,336 B`，`.rodata.z8fx = 1,952 / 2,048 B`）。 |
+| **0-Q-Spill 静态审计** | **PASS（`0` spill）** | `1,549` 个链接函数全量审计，`q_spills = 0`。 |
+| **Host ASan + UBSan 套件** | **72/72 PASS** | `lut_core` 11/11、`layer0` 21/21、`xm6_bridge` 15/15（NEON+SCALAR）、`photo_menu` 6/6、`continuous_m2a` 13/13、`pb_global_output` 6/6。 |
+| **ARM64 / Unicorn 套件（11 套）** | **11/11 PASS** | `#1a` 175、`#1b` 3、`#1d` 86、`#2` 47、`#4` 70、`#5` 3,755/3,755 简繁、`#6` PB 图标 70、`#7` 304、`#14` Layer0 63、`XM6 Bridge` 124、`r17_fixes_arm` 36/36 及 5-WLM 0 缺字审计。 |
+| **Whole-Guest QEMU `#19-r17` / `#20-r17` / `#21-r17`** | **72/72 PASS** | `#19-r17` 14/14（5 插件 + XM6）、`#20-r17` 17/17（LUT + Movie `0 B` + 物理电源拨杆 OFF→ON + `ev=15` 唤醒）、`#21-r17` 41/41（3 并发重叠实况连拍 + `LIVE_BUSY 0xc03→0xc07→0xc03`）；`z8_unk = 0`、`z9_unk = 0`、`panic = 0`。 |
+| **NFP `v0.5.1` 兼容离线构建器（`v71.7-r17`）** | **PASS** | `verify.py` 逐字节 PASS（`e9f84e16...`、`0x03492697`）+ `check_repository.py --all`（339 文件，0 问题）。 |
+| **实体 Nikon Z8 真机验收** | **`physical_camera_verified = false`** | `V71.1–V71.7-r16` 真机实测与 USB 取证驱动了 `r8`–`r17` 全部根修；**`V71.7-r17`（`9be010ef`）待最终真机实测签收**。 |
 
 ### 已知限制与使用注意事项（触发条件与后果）
 

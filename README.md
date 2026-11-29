@@ -7,12 +7,13 @@
 1. **Core Extension Runtime & `.wlm` Module SDK (`src/`, `host/`, `examples/`, `modules/`)**
    Adds native **Fenestra** and **Plugin Manager** (`插件管理`) menus inside the Z8 Setup Menu, an abnormal-shutdown boot guard, dynamic `.wlm` module loading from the memory card, an AArch64 C SDK for custom UI/OpenVG scenes, and a restricted `INFO` host debug bridge.
 2. **Public Integrated Firmware Archive (`research/z8-live/`, `v36` through `V62` & `v71r7-lut-preview`)**
-   Reproducible stock-to-`v36` reconstruction (`from-stock/build.py`), public incremental checkpoints through **`V62`** (`feat-onemov/`), and the **`V71.7-r7`** native Photo Shooting Menu LUT browser & plugin sources (`modules/` and `research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/`).
-3. **`V71.7-r7` All-in-One Feature Line (`Z8-v71.7r7-LutPreview-362ee2a5`, internal `04.06.p0`, Bootguard Build ID `0x8394568f`)**
-   The latest integrated firmware & 5-plugin generation delivering:
-   - **Real-Time 3D LUT Preview (EVF + LCD + 45.4MP JPEG + Live Photo)**: Native Nikon **Photo Shooting Menu row 47 (`Select LUT` / `选择 LUT`)** category & `.cube` browser + dedicated **`lut.wlm`** plugin, powered by a **528 KiB L2-resident pre-baked `64×64×33` YCbCr 3D LUT** (`0 B` heap growth, Class `0x24` frozen at `0xE8C000`), inline NEON plane copy, auto-restore across cold reboots, clean Movie-mode `pool_suspend` (`0 B` RAM), and `14-bit .NEF` RAW `0-diff` untouched.
-   - **EXPEED 7 CEVA-XM6 Hardware Vector DSP Acceleration (`Slot 39/40/41`)**: Coexists bit-identically inside stock `z8_xm6_elf0.elf` (`51/51` `dcli.exe` PASS, `0-diff`) with zero-risk automatic ARM NEON fallback, on-device 4-case self-test (`XM6_DIAG.LOG`), and **`V71.7-r7` XM6 bridge de-contention** (splitting static readiness from up-to-16 ms mailbox-idle waiting with `dly_tsk(0)` handoff and hoisting IOMMU/D-Cache ops outside `xm6_busy`, eliminating the ~21% `ERR_NOT_READY` fallback measured on `V71.7-r6`).
-   - **Reverse Single-Pass `Layer 0 → Live` Sharing + Post-Shutter 45MP Still Deferral**: Both EVF (`1280×852`) and LCD (`1024×682`) push pre-grain LUT+HDF NV12 frames directly into Live `LBUF` (`FS_TB_GRADED_READY`), eliminating duplicate CPU2 grading and lifting the LCD 30 fps ceiling; post-shutter 45.4MP still processing defers until Live post-roll finishes (hard-capped at `1.65 s`, bypassed when burst queue is full), eliminating post-shutter Live `.MOV` freezes.
+   Reproducible stock-to-`v36` reconstruction (`from-stock/build.py`), public incremental checkpoints through **`V62`** (`feat-onemov/`), and the **`V71.7-r17`** native Photo Shooting Menu LUT browser & plugin sources (`modules/` and `research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/`).
+3. **`V71.7-r17` All-in-One Feature Line (`Z8-v71.7r17-LutPreview-9be010ef`, internal `04.06.p0`, Bootguard Build ID `0x03492697`)**
+   The latest integrated firmware & 5-plugin generation (incorporating all `r8`–`r17` field-driven upgrades) delivering:
+   - **Real-Time 3D LUT Preview & Smooth 60 fps EVF Cadence**: Native **Photo Shooting Menu row 47 (`Select LUT` / `选择 LUT`)** + **`lut.wlm`**, powered by a **528 KiB L2-resident pre-baked `64×64×33` YCbCr 3D LUT** (`0 B` heap growth), ordered FIFO dual-ready display cadence, spin-wait lock (eliminating stock-frame flashes), uninterrupted LUT/HDF/Grain preview during background still rendering, clean Movie-mode `pool_suspend` (`0 B` RAM), and `14-bit .NEF` RAW `0-diff` untouched.
+   - **Fused EXPEED 7 CEVA-XM6 Hardware Vector DSP (`Slot 39/40/41`)**: Fused Grain + LBUF Dual-DMA (`.text.z8fx = 147,424 / 158,336 B`, `.rodata.z8fx = 1,952 / 2,048 B`, **`57/57` `dcli.exe` PASS**) coexisting bit-identically inside stock `z8_xm6_elf0.elf` with zero-risk ARM NEON fallback and pre-lock mailbox de-contention.
+   - **Continuous Model 2A Live Photo (4-Shot Overlapping Burst) & Reliable EVF/LCD HUD**: 24 MiB L1 ring buffer (with 3-tier automatic memory fallback) supporting up to 4 overlapping Live Photo shots, fixed JPG pairing ticket de-duplication, reliable EVF/LCD `◎LIVE` status icon mounting + `LIVE_BUSY` loading indicator, and post-shutter 45.4MP still deferral.
+   - **Standby/Wake, NVRAM Preservation & Pool-Switch Drain Hardening (`r17`)**: Fixes standby half-press wake unexpected shutdown and NVRAM settings loss, safe `BOOT-Z8.FLAG` parking without mid-standby card writes, and safe burst-to-playback pool-switch buffer draining.
    - **Clean 7-Row `Fenestra` Home + 5 Built-In Trilingual `.wlm` Plugins**: `filmsim.wlm`, `livephoto.wlm`, `lut.wlm`, `slotcard.wlm`, and `portrait.wlm` (EN / 简体中文 / 繁體中文 with `FontCJK-ZhUI` + live `1 s` language sync + native `Debug Settings` subpages), plus **C64 Native Cloud Icons (`[FC]C-10..C-64`)** and **Upstream NFP `v0.5.1` (`25fefa1`)**.
 
 > [!IMPORTANT]
@@ -21,10 +22,10 @@
 > - **Understand each build track and archive boundary:**
 >   - `host/build_z8_core.py` outputs a raw **`MAIN` image for QEMU emulation only** ([`z8-qemu`](https://github.com/YCX81/z8-qemu))—it is **not** a flashable camera update file, and `fenestra.py make-patch` (inherited for ZR/Z9) does **not** build Z8 packages. `host/build_sdk_module.py` builds standalone `.wlm` SDK modules without requiring stock firmware.
 >   - `research/z8-live/from-stock/build.py` reconstructs `v36.main` and a complete `Z_8_0406.bin` container directly from stock `Z_8_0311.bin`.
->   - **[`research/z8-live/from-stock-v71r7/build.py`](research/z8-live/from-stock-v71r7/README.md)** reconstructs the complete **`V71.7-r7`** (`main.main` `362ee2a5...` & `Z_8_0406.bin` `eca451be...`) **bit-for-bit on a single Linux/WSL machine directly from official stock `Z_8_0311.bin`** (with zero private intermediate `.main` images; optional `--no-xm6` for a 100% pure-`clang` build and `--skip-fontzh` for English-only).
-> - **Honest Verification Status (`physical_camera_verified = false` for `V71.7-r7`):**
->   - Prior `V71.1–V71.6` physical Nikon Z8 field profiling and USB/Live `.MOV` telemetry directly identified and drove the four `V71.7-r7` fluency root-fixes.
->   - **`V71.7-r7` (`362ee2a5`, Bootguard `0x8394568f`)** has passed all automated suites — **CEVA-XM6 `dcli.exe` 51/51 PASS**, **0-Q-Spill static audit (1,114 linked functions, 0 Q-spills)**, **Host ASan+UBSan (`lut_core` 8/8, `xm6_bridge` 9/9, `layer0` 9/9, `photo_menu` 6/6)**, **6 ARM64/Unicorn suites** (`FontCJK`, `Layer0` 63 checks, `XM6 Bridge` 124 checks, `FilmSim` 70 checks, `HangFix`, `5-WLM CJK` 0 missing glyphs), and **both whole-guest QEMU suites (`#19-r7` 14/14 PASS, `#20-r7` 13/13 PASS)** — and is explicitly marked **`physical_camera_verified = false`** pending physical Z8 flashing and field verification.
+>   - **[`research/z8-live/from-stock-v71r7/build.py`](research/z8-live/from-stock-v71r7/README.md)** reconstructs the complete **`V71.7-r17`** (`main.main` `9be010ef...` & `Z_8_0406.bin` `e9f84e16...`) **bit-for-bit on a single Linux/WSL machine directly from official stock `Z_8_0311.bin`** (with zero private intermediate `.main` images; optional `--no-xm6` for a 100% pure-`clang` build and `--skip-fontzh` for English-only).
+> - **Honest Verification Status (`physical_camera_verified = false` for `V71.7-r17`):**
+>   - Prior `V71.1–V71.7-r16` physical Nikon Z8 field profiling and USB telemetry directly identified and drove the `r8`–`r17` EVF cadence, continuous Live Photo, pool-switch drain, and standby/wake root-fixes.
+>   - **`V71.7-r17` (`9be010ef`, Bootguard `0x03492697`)** has passed all automated suites — **CEVA-XM6 `dcli.exe` 57/57 PASS**, **0-Q-Spill static audit (1,549 linked functions, 0 Q-spills)**, **Host ASan+UBSan 72/72 PASS**, **11/11 ARM64/Unicorn suites** (incl. `r17_fixes_arm` 36/36 and 5-WLM CJK 0 missing glyphs), and **all three whole-guest QEMU suites 72/72 PASS (`#19-r17` 14/14, `#20-r17` 17/17, `#21-r17` 41/41)** — and is explicitly marked **`physical_camera_verified = false`** pending final physical Z8 field sign-off.
 
 ---
 
@@ -144,8 +145,8 @@
 ```
 
 > [!TIP]
-> **Upgrading Safely to `V71.7-r7` (`Z8-v71.7r7-LutPreview-362ee2a5`)**
-> - **From `V71.7-r6`**: All 7 files inside `FENESTRA/` are byte-for-byte identical to `r6` — you only need to flash `Z_8_0406.bin` and delete it afterward.
+> **Upgrading Safely to `V71.7-r17` (`Z8-v71.7r17-LutPreview-9be010ef`)**
+> - **From `V71.7-r6` through `V71.7-r16`**: All 7 files inside `FENESTRA/` are byte-for-byte identical from `r6` through `r17` — you only need to flash `Z_8_0406.bin` and delete it afterward.
 > - **From `V71.7-r5` or earlier (`V71.5` / `V71.2` / `V62`)**: Replace all 7 shipping files inside `FENESTRA/` (`STARTUP-Z8.0`, `filmsim.wlm`, `livephoto.wlm`, `lut.wlm`, `slotcard.wlm`, `portrait.wlm`, and your `ZF_GRAIN.BIN`) **and** flash `Z_8_0406.bin`.
 > - **Always preserve** `DCIM/`, `LIVE/`, `LIVEDATA/`, `FENESTRA/LUTS/`, `FXPHOTO*.CFG`, `FXLUT*.CFG`, `FLMSIM*.CFG`, `FLMREC*.CFG`, `SLTCARD*.CFG`, `SCSEL*.CFG`, `SC*.REC`, and `live-z8.*`.
 
@@ -219,12 +220,11 @@ python -B research/z8-live/from-stock/build.py \
 `research/z8-live/nfp-builder/` (adapted from upstream [XinmiaoZhao/NikonFirmwarePatch](https://github.com/XinmiaoZhao/NikonFirmwarePatch) `v0.5.1` `25fefa1`, retaining `GPL-3.0-only`) provides full compatibility with both the upstream **CLI toolkit** and the **Apple Silicon macOS SwiftUI app (`Z8 Patch Builder`, macOS 14+)**, building and independently verifying firmware offline directly from your own official `Z_8_0311.bin` (`99,051,117 B`, SHA-256 `d67413c2...`) with no WSL or QEMU required:
 
 - **100% Byte-Identical Upstream Compatibility**: All 4 upstream NFP `v0.5.1` groups (`video-recording`, `log-colour`, `still-photo-tools`, `raw-precapture`) and their 20 reviewed source-matched compilation units remain intact—all 15 upstream selections produce **byte-identical** output to official `NikonFirmwarePatch v0.5.1`.
-- **5th Feature Group `live-filmsim` (`V71.7-r7` All-in-One)**: Applies the verified `V71.7-r7` overlay (including relocated 4-group NFP `v0.5.1` strictly below `0x40B50000`, Live Photo 30fps, Real-Time 3D LUT Layer 0 Preview, CEVA-XM6 HDF, PortraitPB, FontCJK-ZhUI, Dual-Card SlotCard, C64 i-Menu, and Fenestra Core), supports arbitrary `--version NN.NN --tag tD` (restamping all 4 Nikon identity sites, `0x401FB136`, and Bootguard `0x401FE060`), and exports the 6 open-source `FENESTRA/` runtime files (`STARTUP-Z8.0` + 5 `.wlm` plugins; supply your own `ZF_GRAIN.BIN` on the card if using Zf grain).
-- **macOS App (`NikonFirmwarePatch-v71.7-r7-macOS.dmg`)**: Bundles the same toolkit, trimmed CPython 3.12.16, and `capstone 5.0.7`, adds the `live-filmsim` card (with a 4-step interactive guide animation and EN / 简体中文 / 繁體中文 UI), and runs the full 4-step pipeline (`patch.py --check` → `patch.py` → independent `verify.py` → read-back `.bin` + `FENESTRA/` SHA-256 verification).
+- **5th Feature Group `live-filmsim` (`V71.7-r17` All-in-One)**: Applies the verified `V71.7-r17` overlay (including relocated 4-group NFP `v0.5.1` strictly below `0x40B50000`, Continuous Model 2A Live Photo, Real-Time 3D LUT Layer 0 Preview, Fused CEVA-XM6 Grain/HDF, PortraitPB, FontCJK-ZhUI, Dual-Card SlotCard, C64 i-Menu, and Fenestra Core), supports arbitrary `--version NN.NN --tag tD` (restamping all 4 Nikon identity sites, `0x401FC5A6`, and Bootguard `0x401FE060`), and exports the 6 open-source `FENESTRA/` runtime files (`STARTUP-Z8.0` + 5 `.wlm` plugins; supply your own `ZF_GRAIN.BIN` on the card if using Zf grain).
+- **macOS App (`Z8 Patch Builder`)**: Bundles the same toolkit, trimmed CPython 3.12.16, and `capstone 5.0.7`, adds the `live-filmsim` card (with a 4-step interactive guide animation and EN / 简体中文 / 繁體中文 UI), and runs the full 4-step pipeline (`patch.py --check` → `patch.py` → independent `verify.py` → read-back `.bin` + `FENESTRA/` SHA-256 verification).
 
 ```bash
-# Option A: Download NikonFirmwarePatch-v71.7-r7-macOS.dmg (macOS 14+ Apple silicon)
-#           or extract NikonFirmwarePatch-v71.7-r7-toolkit.zip from GitHub Release v71.7-r7:
+# Option A: Build or run CLI directly from research/z8-live/nfp-builder/:
 python3 -m venv .venv && source .venv/bin/activate
 python -m pip install -r requirements.txt
 python patch.py Z_8_0311.bin --check
@@ -233,14 +233,14 @@ python patch.py Z_8_0311.bin --check
 python patch.py Z_8_0311.bin --features video-recording log-colour still-photo-tools raw-precapture \
   --version 04.08 --tag p0 --output build/nfp-all
 
-# Full V71.7-r7 (includes relocated NFP v0.5.1 + Live/FilmSim/LUT/XM6 + FENESTRA/ export)
-python patch.py Z_8_0311.bin --features live-filmsim --version 04.06 --tag p0 --output build/v71r7
+# Full V71.7-r17 (includes relocated NFP v0.5.1 + Live/FilmSim/LUT/XM6 + FENESTRA/ export)
+python patch.py Z_8_0311.bin --features live-filmsim --version 04.06 --tag p0 --output build/v71r17
 
-# Option B: Build the v71.7-r7 toolkit ZIP and macOS DMG from source (Apple clang 21.0.0 + Swift 6.3+)
+# Option B: Build the v71.7-r17 toolkit ZIP and macOS DMG from source (Apple clang 21.0.0 + Swift 6.3+)
 cd research/z8-live/nfp-builder
-python3 -B tools/build_release.py --tag v71.7-r7 --output /tmp/z8-toolkit
+python3 -B tools/build_release.py --tag v71.7-r17 --output /tmp/z8-toolkit
 python3 -B macos/scripts/build_app.py \
-  --toolkit-zip /tmp/z8-toolkit/NikonFirmwarePatch-v71.7-r7-toolkit.zip \
+  --toolkit-zip /tmp/z8-toolkit/NikonFirmwarePatch-v71.7-r17-toolkit.zip \
   --output /tmp/z8-app
 ```
 
@@ -248,18 +248,17 @@ python3 -B macos/scripts/build_app.py \
 
 ## Verification Matrix, Precautions & Limitations
 
-### `V71.7-r7` (`362ee2a5`, `0x8394568f`) Verification Receipts
+### `V71.7-r17` (`9be010ef`, `0x03492697`) Verification Receipts
 
 | Verification Suite | Result | Verified Scope |
 | :--- | :---: | :--- |
-| **CEVA-XM6 `dcli.exe` Cycle-Accurate Sim** | **51/51 PASS** | GRAIN `25/25` + HDF `26/26` `0-diff` bit-exact (`.text.z8fx = 156,736 / 158,336 B`, `.rodata.z8fx = 2,016 / 2,048 B`). |
-| **0-Q-Spill Static Audit** | **PASS (`0` spills)** | `1,114` linked functions audited, `q_spills = 0`. |
-| **Host ASan + UBSan Suites** | **ALL PASS** | `lut_core` 8/8 (528 KiB baked LUT NEON==Scalar `0-diff`/PSNR/SMP/NEON copy), `xm6_bridge` 9/9 (pre-lock wait 0 fallback, reverse Layer 0→Live, post-shutter deferral, fused grain cache clean), `layer0` 9/9, `photo_menu` 6/6. |
-| **ARM64 / Unicorn Suites (6 Suites)** | **ALL PASS** | Suite #5 FontCJK (`3,755/3,755` SC + TC + ops 13..16), Suite #14 Layer0 (`63` checks), XM6 Bridge (`124` checks, `0` forbidden hits), Suite #4 FilmSim (`70` checks), Suite #2 HangFix, and 5-WLM CJK glyph audit (`0` missing SC/TC). |
-| **Whole-Guest QEMU `#19-r7`** | **14/14 PASS** | Clean 7-row Fenestra + 5 `.wlm` plugins + XM6 self-test/persistence/fallback (`z8_unk = 0`, `panic = 0`). |
-| **Whole-Guest QEMU `#20-r7`** | **13/13 PASS** | Photo Menu Row 47 streaming `.cube` LUT + Layer 0 528 KiB baked LUT + Still + Movie `pool_suspend` (`0 B`) + reboot restore/clear (`z8_unk = 0`, `panic = 0`). |
-| **NFP `v0.5.1` Compat CLI + macOS App (`v71.7-r7`)** | **17/17 PASS** | `validate_gui_catalog`, `sync_strings`, and `Z8 Patch Builder.app --self-test` PASS; all 15 upstream selections App↔CLI byte-identical, `live-filmsim` (+ `FENESTRA/`) App↔CLI byte-identical, source-vs-prebuilt exact match, and all 4 negative controls PASS. |
-| **Physical Nikon Z8 Hardware** | **`physical_camera_verified = false`** | Prior `V71.1–V71.6` physical Z8 profiling drove the four `r7` fluency fixes; **`V71.7-r7` (`362ee2a5`) awaits physical Z8 flash & field verification** (EVF/LCD fps, XM6 fallback rate, and post-shutter Live `.MOV` cadence). |
+| **CEVA-XM6 `dcli.exe` Cycle-Accurate Sim** | **57/57 PASS** | Fused GRAIN+LBUF Dual-DMA + HDF `0-diff` bit-exact (`.text.z8fx = 147,424 / 158,336 B`, `.rodata.z8fx = 1,952 / 2,048 B`). |
+| **0-Q-Spill Static Audit** | **PASS (`0` spills)** | `1,549` linked functions audited, `q_spills = 0`. |
+| **Host ASan + UBSan Suites** | **72/72 PASS** | `lut_core` 11/11, `layer0` 21/21, `xm6_bridge` 15/15 (NEON+SCALAR), `photo_menu` 6/6, `continuous_m2a` 13/13, `pb_global_output` 6/6. |
+| **ARM64 / Unicorn Suites (11 Suites)** | **11/11 PASS** | `#1a` 175, `#1b` 3, `#1d` 86, `#2` 47, `#4` 70, `#5` 3,755/3,755 SC+TC, `#6` PB Icon 70, `#7` 304, `#14` Layer0 63, `XM6 Bridge` 124, `r17_fixes_arm` 36/36, and 5-WLM CJK `0` missing glyphs. |
+| **Whole-Guest QEMU `#19-r17` / `#20-r17` / `#21-r17`** | **72/72 PASS** | `#19-r17` 14/14 (5 plugins + XM6), `#20-r17` 17/17 (LUT + Movie `0 B` + physical power-switch OFF→ON + `ev=15` wake), `#21-r17` 41/41 (3-shot overlapping Live burst + `LIVE_BUSY 0xc03→0xc07→0xc03`); `z8_unk = 0`, `z9_unk = 0`, `panic = 0`. |
+| **NFP `v0.5.1` Compat Offline Builder (`v71.7-r17`)** | **PASS** | `verify.py` byte-exact PASS (`e9f84e16...`, `0x03492697`) + `check_repository.py --all` (`339` files, `0` issues). |
+| **Physical Nikon Z8 Hardware** | **`physical_camera_verified = false`** | Prior `V71.1–V71.7-r16` physical Z8 field profiling drove all `r8`–`r17` fixes; **`V71.7-r17` (`9be010ef`) awaits final physical Z8 field sign-off**. |
 
 ### Known Limits & Usage Precautions (Triggers & Consequences)
 

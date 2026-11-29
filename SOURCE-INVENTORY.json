@@ -38,18 +38,18 @@
     },
     {
       "path": "PUBLICATION.json",
-      "bytes": 1905,
-      "sha256": "fc734eed03d724ee765ba58c6dadc7e4f328345ab5a08e496663e5251f934416"
+      "bytes": 1995,
+      "sha256": "cc48324bf1f32fc254179c582a0202601cdd446d5e19787406ed0de42f8ea3ec"
     },
     {
       "path": "README.md",
-      "bytes": 31755,
-      "sha256": "fe65f8db55f797d617487a50e0237cee835b86cf4abb830aeb9772b75858e8dc"
+      "bytes": 31307,
+      "sha256": "dd6719edff9badca326f9efc25a46fe863ec0c1f3b41b3612485b6791ce837b0"
     },
     {
       "path": "README.zh-CN.md",
-      "bytes": 28669,
-      "sha256": "66b51b06fd3ba04361e57f0c5c60e2b87ddf02a038510c7eb77d12b1da1b17c1"
+      "bytes": 28036,
+      "sha256": "2e5edc89543d8e7a31d01984b2b2be3e3782a324ac9c7380c79f161f26faf47b"
     },
     {
       "path": "docs/api-reference.md",
@@ -23473,8 +23473,8 @@
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/build/pb-ranges.json",
-      "bytes": 174672,
-      "sha256": "984cf907eeb124da1cd385a87e46815a5787b44a6bafb7d6c598042a7536b39b"
+      "bytes": 174864,
+      "sha256": "45f5425ca00e68b59233191187a8ed8acdbdb981675202384f5ce181f286477d"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/build/publish_delivery.py",
@@ -23490,6 +23490,46 @@
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/build/publish_delivery_v71r7.py",
       "bytes": 24275,
       "sha256": "4f5525f0be25ee8e0034ec2a3442123876bd4eb67ae55defeaf6f469125bae33"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/build/publish_delivery_v71r7r10.py",
+      "bytes": 20847,
+      "sha256": "7950c1646894fdf56d94a266a89263a151d720b86a095eff0ff36aef32abf7c9"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/build/publish_delivery_v71r7r11.py",
+      "bytes": 22436,
+      "sha256": "0ca2e0f13674bb134f585c61b0d8ed276c457da4ffca237ae6364dda04b4ac4e"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/build/publish_delivery_v71r7r12.py",
+      "bytes": 20535,
+      "sha256": "287b5d7b56ad7697c67d73d72a797b913be8c203688ef4c5e04956466ae8cde6"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/build/publish_delivery_v71r7r13.py",
+      "bytes": 23484,
+      "sha256": "f707d04326eb5863133f8a4860e2435648d90b86ebb7a6aee73d3e4ed27d472d"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/build/publish_delivery_v71r7r14.py",
+      "bytes": 23137,
+      "sha256": "49580aa9ec5ea51eda19ed7491a632d84cc19b4d69369350b8125a467a66afc5"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/build/publish_delivery_v71r7r15.py",
+      "bytes": 23251,
+      "sha256": "154ae8fe3d9294b7450748f5cd5b2b98dba1028671aca95197b71658c2cd7871"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/build/publish_delivery_v71r7r16.py",
+      "bytes": 24838,
+      "sha256": "f49bb656aade3c966927479d30c082a114433752dbeec8b8b53f3b9c506be8e3"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/build/publish_delivery_v71r7r17.py",
+      "bytes": 26008,
+      "sha256": "712a953b45e1e17eee18abda030f2a3c182d2424d20e7076478d4b2beadc8167"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/build/publish_delivery_v71r7r2.py",
@@ -23520,6 +23560,16 @@
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/build/publish_delivery_v71r7r7.py",
       "bytes": 19833,
       "sha256": "bb9f1f36f9c5923de3efc71ea161984b87386c55ba7b4d1130ac2de1b669a06c"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/build/publish_delivery_v71r7r8.py",
+      "bytes": 20698,
+      "sha256": "1956d639ead9998e5e1936f8d027340ce4a63bb5171e9a2f66cd872e92e74bc4"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/build/publish_delivery_v71r7r9.py",
+      "bytes": 21207,
+      "sha256": "21670b772a6e73ac624174734b7333a7723b587af12366d2b417f767f67295f1"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/build/relive_pb53.py",
@@ -23572,6 +23622,51 @@
       "sha256": "d8a297c8cf9336b0b46ba00c8aed65e012210eb9f5b4d03e76505bcc7c96d496"
     },
     {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_arm/host_asan_ubsan_r17.json",
+      "bytes": 4884,
+      "sha256": "3713f790e8dfe611e4bd1417d1065c7484b7aab626c1c2cdd5631f25bd711207"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_arm/qspill_audit_r10.json",
+      "bytes": 1766,
+      "sha256": "e86b978fb9d5b3a01035a191e84d69ae7cd01d8141f89884fbc05f187d2cd099"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_arm/qspill_audit_r11.json",
+      "bytes": 2116,
+      "sha256": "2862ab7eb083c3fbf54abedc1e44bd1495f17ccda7f45757465f154c36752822"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_arm/qspill_audit_r12.json",
+      "bytes": 2357,
+      "sha256": "0875584e1538901062a85a4e28ea32f29f93646f642e60497a9ebcb3916aca29"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_arm/qspill_audit_r13.json",
+      "bytes": 2357,
+      "sha256": "be0b05c549516653eb424a2fe80a2ab41df171d0a64d1609ce1d72afd6fb86fb"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_arm/qspill_audit_r14.json",
+      "bytes": 2357,
+      "sha256": "fa7d0397dfc5d03bde2a4ecc37f90c5b101f02e2f602065e1d054d546d4ac6e5"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_arm/qspill_audit_r15.json",
+      "bytes": 2356,
+      "sha256": "8f45988a6fd53fe92e250407c28a52bd75f4065b38c55eaad047388c477d1b6d"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_arm/qspill_audit_r16.json",
+      "bytes": 2694,
+      "sha256": "d4c2ef805e735439d223d72ae753b6ea265e0ad87af4e09dc705119d65d344da"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_arm/qspill_audit_r17.json",
+      "bytes": 2693,
+      "sha256": "f7a4d72244a00aca30c33309c56bb9f682e83c1c62528d7574b49d9cc7814788"
+    },
+    {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_arm/qspill_audit_r3.json",
       "bytes": 236,
       "sha256": "ec7b96f0800f57708d9d6b71d697f8dd75a3314dfbd6a5f41a43596aae3a2dde"
@@ -23597,14 +23692,34 @@
       "sha256": "6b51bd39575755304b54b0f84d9d0cc359c2fca0ce8ea1eaaab51434a0f8ffef"
     },
     {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_arm/qspill_audit_r8.json",
+      "bytes": 777,
+      "sha256": "5f6bc6726373d67888a9baf8fa117e3fdd0ce184afc698401d23b7f61d32a8b9"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_arm/qspill_audit_r9.json",
+      "bytes": 1568,
+      "sha256": "a01c09c9ba8c5f29de523b38af561bc97b0bed34fc1d8fe5cafe24239a0bd579"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_arm/r17_fixes_arm.json",
+      "bytes": 8801,
+      "sha256": "d96109ef366d6acc5c60de26beb9a175591145725b7a6c52568e7ad45f83a2c1"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_arm/run_r17_fixes_arm.py",
+      "bytes": 79100,
+      "sha256": "dc9cf2fab242b54132b746624eb5c4a3fb01a745714130d88af9ac26b2bfdf5a"
+    },
+    {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_arm/suite1a_picker_abi.json",
       "bytes": 502,
-      "sha256": "f9517850f819bda85c05ba9fdb371e7cbf47d56f19baa77fdeede433a0131881"
+      "sha256": "0271403d178d65821edad4365c351053ab00421005ee7d24fffb78cf4e6b7f1f"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_arm/suite1b_audio_arm.json",
       "bytes": 741,
-      "sha256": "07011486ab946326d57f6e7ec47325549faa96b7a33d6ab61fcc1ae956d50afc"
+      "sha256": "16d51298ef832903240f170e622140b4b2c152816e4e1bdc47d29b70c8945670"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_arm/suite1c_duplex_final.json",
@@ -23614,12 +23729,12 @@
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_arm/suite1d_review_arm.json",
       "bytes": 1086,
-      "sha256": "f3c73c93be873100198a29b4be9a980d55eab50533d2b201e1ccb31a0b0f673f"
+      "sha256": "b8d03a8392533f1e2c193cb8b278fbaf36e846aa466502a5dff2a2775ea24471"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_arm/suite2_hangfix_arm.json",
-      "bytes": 8750,
-      "sha256": "b2b3f3bb3750a7260ca7f2768f16f2507b0006fc80b4b59f04cedec2a831a8ae"
+      "bytes": 8831,
+      "sha256": "6db6700f2d2cbb13b3ea408e3f8648de59a0ffb5ba513047a9f44e0b46aa00fe"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_arm/suite3_portrait_pb_final.json",
@@ -23628,23 +23743,23 @@
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_arm/suite4_filmsim_final.json",
-      "bytes": 10795,
-      "sha256": "e895aa02d41f51684012c92786ab9847aa111b7111895a0aa3f5d48741686f88"
+      "bytes": 10794,
+      "sha256": "2c6d00448e73d9adf4c0eb7fb815d99a48fda8bc075912bf1e2f35d8ea8f1a4c"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_arm/suite5_font_cjk_final.json",
-      "bytes": 750,
-      "sha256": "47166997c4e60db452ca1daadf045ea9c7961bffb59fcc12b0219947df04c7a0"
+      "bytes": 835,
+      "sha256": "c88009b9ee5541520e2e924e8d54a1131534adaf9eebae61e68c1642d8b43f75"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_arm/suite6_pb_icon_final.json",
       "bytes": 819,
-      "sha256": "104bdc62485d95c19b079ef40be2a99267a2563e2599c90ef8b9d6905f065e90"
+      "sha256": "ed2a492401fa8a87f419ac13ffbeda24165c449f6a18d08a8aef8f72f0de063a"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_arm/suite7_v70_silky30fps_arm.json",
       "bytes": 6056,
-      "sha256": "f5f35f0b750b95451b3c9e82fd4b86fefdfaa8eb9d4afa2162e5a84cb7a6a275"
+      "sha256": "6b2558962b147e26c9e9ce3b90fe8c4d3bbdbfe9e161960ffd38452fd8b9c68c"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_arm/summary.json",
@@ -23658,13 +23773,18 @@
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_arm/v71r7_lut_preview_arm.json",
-      "bytes": 16132,
-      "sha256": "0d28da480bf67babe05e0ac096e4a2ef9685bc8f49b501e3505d85ef1050a03b"
+      "bytes": 16244,
+      "sha256": "b44eedd73c2b820af07040851675df52b653813943b3205744657f6fed808f04"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_arm/xm6_bridge_arm.json",
-      "bytes": 29017,
-      "sha256": "f4d5876591eeac745711d5c99183df8959a2cb06e3ccfae5bc3bdb551eb67073"
+      "bytes": 29068,
+      "sha256": "2935793ef3fff4e9ed3e828e70c8c507e9da2b3b4704d3e42415e336adcc08b2"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_qemu_final/results/suite19_r17_plugins_xm6_ui.json",
+      "bytes": 11327,
+      "sha256": "5e97418defdea7f910ff2ea531c5850c581edd338beace35982843f91b856e5e"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_qemu_final/results/suite19_r3_xm6_ui.json",
@@ -23692,6 +23812,11 @@
       "sha256": "3576c2531c3b7f0c5bf000290ca53f07b4c88e4600283244f4314a5eaed00bcf"
     },
     {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_qemu_final/results/suite20_r17_lut_preview.json",
+      "bytes": 55609,
+      "sha256": "c32d3937d31b5360ce48c3453f3747677dc71802308f897ac7a53cfcef7a6c55"
+    },
+    {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_qemu_final/results/suite20_r3_lut_preview.json",
       "bytes": 137792,
       "sha256": "f5dea7276b32b9c950347c3ac5ff317827cf75d339b2fbdfd3154550a6c04fce"
@@ -23715,6 +23840,11 @@
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_qemu_final/results/suite20_r7_lut_preview.json",
       "bytes": 16308,
       "sha256": "30f359df9fbbebe17c7f0943985251333059030701034b84100a3da1c4fdd33d"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_qemu_final/results/suite21_r17_live_continuous.json",
+      "bytes": 40351,
+      "sha256": "42ed98e8a5d6f8c9dcda73df2bb6d2aca472dfd5bf382d24a2f877c81f90408d"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tests/verify_qemu_final/results/v71r4_c64_imenu_final.json",
@@ -23817,9 +23947,19 @@
       "sha256": "38e1ffb6866c18dbb29dd8a6f544b48b09eeb083f01f6dd33e62a9ab2d2ccbfb"
     },
     {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tools/analyze_live_mov.py",
+      "bytes": 12324,
+      "sha256": "d6196826cfa3d7d35758cb96aee3de0c8bf222fadab06f6304d23d2b112b41be"
+    },
+    {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tools/import_luts_to_card.py",
       "bytes": 18261,
       "sha256": "c7282bd8ba576b335e5f4ee3775bb7162da0e1b17c4939d8a752086e24c9e77f"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tools/peek.py",
+      "bytes": 813,
+      "sha256": "31c8c9df0a51bf9c0560a9db52ce9cffaf4fe263f702c80b200290db81b27603"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tools/probe_z8_r4_live.py",
@@ -23832,9 +23972,109 @@
       "sha256": "0272ccba383960e673a81801e21f78ba9a1f39ef4fdf4aec1923b7696bec23e8"
     },
     {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tools/r10push.py",
+      "bytes": 7751,
+      "sha256": "50ccae6ba835b93586a55218e16029775e5957d944ed890dfd4efd82faacb766"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tools/r11fast.py",
+      "bytes": 2943,
+      "sha256": "3e7b9bca655766d4758ba65b076225938994aa295f8dd12d2ff0470155c006b1"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tools/r11probe.py",
+      "bytes": 41982,
+      "sha256": "fa52b75e37e0f1892b4ebf1e9110f5912531cf3185b73f2f1fdff30525543589"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tools/r12_cadence.py",
+      "bytes": 10065,
+      "sha256": "5231bad281254faca9b8575c18fcbda277f1ccf0528a6286a75647092ebf470f"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tools/r12judder.py",
+      "bytes": 3108,
+      "sha256": "d00518b09fee2e598411088cddd396d9b30e67ffb50cd3a2e73efcace5682928"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tools/r12probe.py",
+      "bytes": 42508,
+      "sha256": "265095d67a0ac77b7b6968fb5c1a1ffcdb25baa69aee5875d815107c9bdc80fb"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tools/r13probe.py",
+      "bytes": 44416,
+      "sha256": "4d12006c3b3d346ee51d8cd333d5e4c889577ba9e366da3004b941c5b0e4ac31"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tools/r14probe.py",
+      "bytes": 44645,
+      "sha256": "e106f5a5d51235aa3b00dc2b93e44bb2d9fc588c4511b84705af8c62e62ce47a"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tools/r15live.py",
+      "bytes": 8464,
+      "sha256": "741df234f6848b0c9068373e3366fada067b57207f24c02475f0c7cdbb1e38dc"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tools/r15probe.py",
+      "bytes": 46915,
+      "sha256": "5fd9f3411b587d1c1e7c5b01fd83337ca64ae7c7d095ffc52d2969d64eb3e046"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tools/r16probe.py",
+      "bytes": 46917,
+      "sha256": "c2695e9fc9fba93b39c08a2d44a23613ed3f53eb989678333c621525f6f680ea"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tools/r17probe.py",
+      "bytes": 46915,
+      "sha256": "aa25a7035c738f731ba3dc071e1b6bd6423eec9ebe199ad4197d1d1d143a5f86"
+    },
+    {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tools/r6probe.py",
       "bytes": 5001,
       "sha256": "0d3236954af7840226d36efa27ec3935993bdc81c9c8aac19c1e840973ed5afb"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tools/r7probe.py",
+      "bytes": 33217,
+      "sha256": "5f8b257cdcdeab23e3c4e965da2c52b90373eafb04e662d3629ecaf1f29720e3"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tools/r8probe.py",
+      "bytes": 38330,
+      "sha256": "67b3ff891c8cb32ae2fe83d81b05bd07f81b792f785f67a9791359120cc7832b"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tools/r8pull.py",
+      "bytes": 17661,
+      "sha256": "ab91de011c815a6c59c5b060d497612c2dfe68a7fd2d497adafa6c2fe357d268"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tools/r9probe.py",
+      "bytes": 40497,
+      "sha256": "788edde417049ebde27e72f0bb5915839a5872a956c6114cb2acca8e666af376"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tools/r9pull.py",
+      "bytes": 19939,
+      "sha256": "138cbeaab7c6860ffaa29e6a570fabef568acd51eff6b505367d7fe8548a1f56"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tools/test_z8_usb_fwupdate.py",
+      "bytes": 17334,
+      "sha256": "be68d952b5268b1bd63dfe5d0b79cab80b01ad0edb117dbefdce2fe839dbbff4"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/tools/z8_usb_fwupdate.py",
+      "bytes": 39414,
+      "sha256": "ff59deb47d3244c7f52b804abad6ed1e347b9b8d86680c74d4fe383fe5d95ab3"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/verification-v71r7r17.json",
+      "bytes": 12327,
+      "sha256": "04a982aabd996ca75cbfac57bd2960c83798eb4b7193335f00bd587501479e60"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/verification-v71r7r7.json",
@@ -23903,13 +24143,13 @@
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/filmsim/src/photo/z8_native_filmsim_photo.c",
-      "bytes": 74669,
-      "sha256": "ad973754085f352e3b728df9347cc75c0b623315c5ffbcddaaa9f6383de9084f"
+      "bytes": 76460,
+      "sha256": "e9552d7ed43448dd452e925c522b6d95f965bb15ead89cc08ee121a065a5f715"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/filmsim/src/photo/z8_native_filmsim_photo.h",
-      "bytes": 7293,
-      "sha256": "291f3fc8d5b91cfba4b60092bfa2ee5ee88d98f8fdb485cac735b1b134b4add8"
+      "bytes": 7377,
+      "sha256": "eed1d261cbbda9f92e24e870817b35ac0e7859a85ba50a8ec0409776bf43f135"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/filmsim/src/photo/z8_native_photo_platform.c",
@@ -23968,23 +24208,23 @@
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/filmsim/src/runtime/filmsim_runtime.c",
-      "bytes": 142737,
-      "sha256": "cc27cedc39e45cf360b8558e201067957a59f0d3e475800e6caa79becdb4f293"
+      "bytes": 161798,
+      "sha256": "b053a967b2fcd999b2f9ebdf56f4a0c9c16e8673cb83918707b5bb2935244d04"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/filmsim/src/runtime/filmsim_runtime.h",
-      "bytes": 9229,
-      "sha256": "ab892434a309805e8a763583e68e03618dac2995b699b1d4b80cc9138c615df6"
+      "bytes": 10495,
+      "sha256": "53227aa396194a22b04d7fbbb0514d6d875dead2be8296d0136b7ce8dd74f0f9"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/filmsim/src/xm6/z8_xm6_bridge.c",
-      "bytes": 93849,
-      "sha256": "32d5add0b86dc1cc36d9e39afc3bdbeca0cf0b3e0c19f1d57eec76b79ff8ea29"
+      "bytes": 104418,
+      "sha256": "f622cb7e7c055ef013a92c1f2b1a02549c020aadd703750c8c711a66defb955f"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/filmsim/src/xm6/z8_xm6_bridge.h",
-      "bytes": 24989,
-      "sha256": "db9be0fdd3e6fa826d921901e84eacaa084eb3a3628151d79cd230c551784b49"
+      "bytes": 29185,
+      "sha256": "5db8ba6c17a71dcaa7fa7feb3e2378430fdde5015d08c72e8374e5966543e647"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/filmsim/src/zf_grain/z8_zf_grain.c",
@@ -23993,13 +24233,13 @@
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/filmsim/src/zf_grain/z8_zf_grain.h",
-      "bytes": 12918,
-      "sha256": "fd98ecf5a0eb1e72dc9511eac91414e054961d27c17ff574f3f9b212b4ebff4f"
+      "bytes": 13839,
+      "sha256": "7adf64147869e10c7fd3140ac0f09502d61735991431b6bdab7d019af6a2788a"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/filmsim/src/zf_grain/z8_zf_grain_kernels.c",
-      "bytes": 56647,
-      "sha256": "a9b05ec157f27ac83fefe7e16538cc07ae467622e68edf3ae0b5c820d4a2f66d"
+      "bytes": 59111,
+      "sha256": "2c366f00b021cbcc15a02f45d80843eba9fc407fbb13b3f90e95ad95c1f5f01f"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/filmsim/src/zf_grain/z8_zf_grain_kernels.h",
@@ -24028,8 +24268,8 @@
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/filmsim/tests/test_xm6_bridge.c",
-      "bytes": 140251,
-      "sha256": "d825812612e8974bb721d80545dae53a0ce8213a0d9558a25ae34b1337bd5285"
+      "bytes": 265558,
+      "sha256": "26c283edbc03f71617f51ee5991850ffb1beac283e4fcfdb9309f5f9f02c7ae9"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/filmsim/tests/unicorn_hdf_v71r4_bench.json",
@@ -24108,23 +24348,23 @@
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/lut_core/layer0_color.c",
-      "bytes": 10787,
-      "sha256": "bb07510801f808ade32d49d4c52ac285a1560a3e4d27a9271cc7d9e34e755686"
+      "bytes": 11481,
+      "sha256": "a9c0537eded7407b04d28cd7f22e403648880b248a494555c44c4c13667ee2fe"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/lut_core/layer0_color.h",
-      "bytes": 3685,
-      "sha256": "f100fce378f290098096e9ba54cc03e97fe5c5396a0294e5f79c1efceeb0cdb8"
+      "bytes": 4274,
+      "sha256": "914201a20e136e5eaed0259d8d8f4a7e5817382f59c0572f0f23e4069cf6491d"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/lut_core/layer0_color_neon.c",
-      "bytes": 16039,
-      "sha256": "6ab1826e59b2b96e2542c1dd0dae2a50963e2bdbc1b8d20e645777f4c3b00037"
+      "bytes": 20746,
+      "sha256": "971166884a938ff29fcc4c488ca63841894bf73de1b4ef76cc67265a8eb8f83b"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/lut_core/lut_runtime.c",
-      "bytes": 37318,
-      "sha256": "0b9ff1770b3602526e1012e0824bcb1b304a9ee7a677559c7481006af770418e"
+      "bytes": 44154,
+      "sha256": "f4e6b5bdcc22bcc3201a66f9dc4905b4d47bcfe6a2b35da5b1a41844bbf8b0c4"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/lut_core/lut_runtime.h",
@@ -24158,23 +24398,23 @@
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/lut_core/smp.c",
-      "bytes": 33871,
-      "sha256": "e5e727be921600f45b6d55e06b331c16a679bfd9249185f073a39c4ccf40732c"
+      "bytes": 35000,
+      "sha256": "82c17a28f6129e5b8fc5ee53c9079269884846dda14ca307292f10861859a6bc"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/lut_core/smp.h",
-      "bytes": 3943,
-      "sha256": "d55b5291844fb95ca1c0ba21730c03b9fdd4a09ca6409d7732ca703d8aaeb4dd"
+      "bytes": 4032,
+      "sha256": "59580d3a2bfbb3623614761bcb350ea01c9451d53571d89d979d5ecbe5512334"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/lut_core/test_lut_core_host.c",
-      "bytes": 81138,
-      "sha256": "3bef17809f2d4df4b27c44939274b268891b94f63c9e42ce4212e237f1713ba7"
+      "bytes": 119448,
+      "sha256": "c3bc008415de0f9e037c98267e7e48bd026a2c2dbbfcad7efe3d5f69ff7585c6"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/lut_core/v71r7_lut_abi.h",
-      "bytes": 28674,
-      "sha256": "e4c55fdb2ba625f41fa53936398cda8c8d75f84065b41e1ab1668faaf5bda635"
+      "bytes": 30034,
+      "sha256": "c31bc4c1416f57242305db71eaf66ace99e3035fefc3e93bb3f3721d8af3bf6f"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/lut_menu/gen_photo_menu_tables.py",
@@ -24204,7 +24444,7 @@
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/lut_menu/photo_menu_tables.json",
       "bytes": 4752,
-      "sha256": "48f6baae7ef0f4b6f4575ee5574a36228a3a224878c6944fef36615175e2a795"
+      "sha256": "94c8188d85cccc9b5c0a6af84674eb4bee799e4425711c12b020e62bb65e5281"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/lut_menu/photo_ui.c",
@@ -24223,18 +24463,18 @@
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/lut_menu/test_photo_menu_host.c",
-      "bytes": 73763,
-      "sha256": "51b9fe64b5d6769404aacf91b857de996c108ba2ef3240d966dea1094fed1312"
+      "bytes": 73776,
+      "sha256": "985d63f9b3fd029422289e05c0d72723999662f2a98c970ed88b5bd753bb9677"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/lut_preview/layer0_provider.c",
-      "bytes": 130996,
-      "sha256": "f19e54f8104bd9313513b36a1e8d3574301a9f6c2380e40c0c4319a8f1dc3214"
+      "bytes": 199587,
+      "sha256": "527969a6382515f5e26c35d396f637f722ad699e716016bda72b022bbba55fcd"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/lut_preview/layer0_provider.h",
-      "bytes": 12770,
-      "sha256": "b6b4acd96763b8f44f346dbf05e36b8df6288a9dec36ec5d2228a6b534e06b8f"
+      "bytes": 15942,
+      "sha256": "76c5538f34621ff884536d437f70b2568c9a997feb86ccefc2a373ddda1b6167"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/lut_preview/lut_hooks.S",
@@ -24258,8 +24498,8 @@
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/lut_preview/test_layer0_host.c",
-      "bytes": 83863,
-      "sha256": "67123dba0c9929befb703bf05b9ae87f5140648524e45e5c340575c1d16d1a7a"
+      "bytes": 300417,
+      "sha256": "a5662a4b5d3160df476f6de96dc4ba6cadd209c2531c6ddbc2b60a5f56d9d8f1"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/neon_scale/live_scale_neon.c",
@@ -24913,8 +25153,8 @@
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/pb-fix37/global_output.h",
-      "bytes": 3764,
-      "sha256": "937d0ef1c1b66b2df353e1a559217be989a0cbcdf0d7d58522b3510c773031af"
+      "bytes": 3794,
+      "sha256": "fbb08e0836f764d06b9a2a65f8fa8827b19287b03ffbbdca8c9495829a6a9902"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/pb-fix37/hooks.S",
@@ -24988,13 +25228,13 @@
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/pb-fix37/runtime.c",
-      "bytes": 35095,
-      "sha256": "451a732eaf167be3ea2d083ba7b895a7e476894ecc045a80d82946968b82f395"
+      "bytes": 35272,
+      "sha256": "b63cd1bcd4b9f3ef4223a6d798c38a0a31d164c34b1b3cbb2e7db433a7c0ddb9"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/pb-fix37/runtime.h",
-      "bytes": 4027,
-      "sha256": "c6b67d7e453ad0e990fb1db6a28c5f0687b59a6af6b8ce1909de6c50880060f9"
+      "bytes": 4052,
+      "sha256": "27179846100b4e438104eadbed3ea3388a3ad812a006ace931c4cc1f52125bcc"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/pb-fix37/settings.c",
@@ -25103,13 +25343,13 @@
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/src-fix37/audio/live_audio.c",
-      "bytes": 6968,
-      "sha256": "a4c8d65013bedb9912ba7e3c614a9056fb06d2a42fc6d689a8540857461b6186"
+      "bytes": 10421,
+      "sha256": "8ededba08c98f9af79a254a564ad38d4a5e5d07cfbdf3b9d5513566593881918"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/src-fix37/audio/live_audio.h",
-      "bytes": 4364,
-      "sha256": "70ccd7ea70617d1e8a8d1c306ba87e9e4dcd6c7582b0acc02252d2f650251676"
+      "bytes": 5103,
+      "sha256": "5e28e2884278e867990f033890918916525631444449a76271099f3d99c3a31c"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/src-fix37/audio/live_audio_mov.c",
@@ -25123,8 +25363,8 @@
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/src-fix37/audio/live_audio_z8.c",
-      "bytes": 9846,
-      "sha256": "0014f57ddc5431079a6c8cb84326c084273eb1d4b8466f4343100eb1dd964152"
+      "bytes": 10315,
+      "sha256": "47d42ee46591ac882ac5f93899ef049695fb80d37ab347e9041d5e96c71a01f4"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/src-fix37/audio/live_audio_z8.h",
@@ -25203,13 +25443,13 @@
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/src-fix37/capture/live_stream.c",
-      "bytes": 88842,
-      "sha256": "4a8ceb0247f45961a13af49dab91abf7a4521a3eb6ebd7c1cd840385ee6e4597"
+      "bytes": 106151,
+      "sha256": "f70cf0b67aa3e53f17cff6cfbcc9715fc664c8a8f5e9a0e629373637cb3100bd"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/src-fix37/capture/live_stream.h",
-      "bytes": 11110,
-      "sha256": "6ff89b30351a77a3a02056fc033a397056eaeb3505381826ccbc667a5a45d9ce"
+      "bytes": 16734,
+      "sha256": "6c9dd039f825d131e5ac1f09061e07d54912f707aff1944f8d8f331651c64c89"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/src-fix37/capture/native_capture.c",
@@ -25230,6 +25470,11 @@
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/src-fix37/capture/test_capture.c",
       "bytes": 3696,
       "sha256": "a68a506402f6d92bcc7d9dbc29541633afc5dc118ba3b520ea7b5beb7ae38dca"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/src-fix37/capture/test_continuous_m2a.c",
+      "bytes": 90219,
+      "sha256": "0d41c85a4044d2a584261a78f48d6fb4542ee15e00a507180f3d687a1d0cee72"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/src-fix37/capture/test_reduced.c",
@@ -25268,13 +25513,13 @@
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/src-fix37/codec/au_ring.c",
-      "bytes": 2690,
-      "sha256": "60cb48c522c75b8b24fa893089ac71a6ac867c4589e7504edc9da3f7ee4099c9"
+      "bytes": 5769,
+      "sha256": "2a2eb431e29151aa32bc80c004c4b83f539b9751440988af3c6a51a8af0047f4"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/src-fix37/codec/au_ring.h",
-      "bytes": 657,
-      "sha256": "260c70cf12562f9f74751132364522b48dd01e2bc7ecdf93072ba1b8158a8558"
+      "bytes": 2114,
+      "sha256": "8eabde3d0d15721474cee9f0f61d7798c3c4ce74cddb77594ae5fb9e873de411"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/src-fix37/codec/audio_mov_test.c",
@@ -25358,13 +25603,13 @@
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/src-fix37/codec/live_transaction.c",
-      "bytes": 17136,
-      "sha256": "ce67fa2f6d5d0e5d3eff97581f7ab2884c6209a32a319ebc0bec6915f9abedf7"
+      "bytes": 17602,
+      "sha256": "219c57b7067965c204fd113b047944b52aa577d02525888d9b2eed5a9afad450"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/src-fix37/codec/live_transaction.h",
-      "bytes": 4562,
-      "sha256": "d90923019dcfc77c4cfc816653775a4102e4f7334d0071ea81ce73ccf67f0d5b"
+      "bytes": 4747,
+      "sha256": "2bee0dc41a49ce4e57b267aedeb0976d86d09f5c7f6916555f9d5bef9d06baad"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/src-fix37/codec/live_w5_mirror.h",
@@ -25508,13 +25753,13 @@
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/src-fix37/runtime.c",
-      "bytes": 53776,
-      "sha256": "265c4a2d08b520baa03f95844797d87434002641c27287e18165b4b661c12238"
+      "bytes": 74220,
+      "sha256": "8863d657c4f5b06eb828c455483b587af0f5e52e9ed4605972ce4ad75ae7b847"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/src-fix37/runtime.h",
-      "bytes": 6715,
-      "sha256": "713950020b1b6f2e860fd0bb450b997e8594fc52e1ad3dd13ea557c25badc693"
+      "bytes": 7282,
+      "sha256": "41855fccaf4d9d7941f50b00419ee9c85e7b2bba9b9a8e20920dc182e815607f"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/src-fix37/ui/core/include/fenestra.h",
@@ -26178,13 +26423,13 @@
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/src-fix37/ui/live_ui.c",
-      "bytes": 36271,
-      "sha256": "b161be5eb66daaa0410d277a208bd8c77165591575f776b629c8c0ae2cf5403f"
+      "bytes": 38625,
+      "sha256": "0bed545113486573e2b0f573f268a3dff557bb6f48ce71b35703f12321891b9a"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/src-fix37/ui/live_ui.h",
-      "bytes": 1669,
-      "sha256": "b9fb2e48188571c97699d1f3d09938293144cd28cd27e3f899ccff99db1fccad"
+      "bytes": 1823,
+      "sha256": "c8ffe552d89abfbb0dd758f4ff563835a27effb688a7f54e9ff270115923b536"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/src-fix37/ui/resolve_symbols.py",
@@ -26312,9 +26557,14 @@
       "sha256": "3f7874f5101b0532d92345fa9ed16e9edec5bbeae65b523ea35db8398c9d0ff8"
     },
     {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/xm6_coexist_src/ricoh_hdf_xm6_opt.cpp",
+      "bytes": 301821,
+      "sha256": "c4fdf8dda964fbbcb15672c5073b096ee4dc4abefe7cfdb76fd3081139bf0e91"
+    },
+    {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/xm6_coexist_src/ricoh_hdf_xm6_v2.h",
-      "bytes": 9601,
-      "sha256": "4d33c7854632390bed16d6b06cb2fff53123841d474b12fbf9392978d3f1bc0c"
+      "bytes": 10708,
+      "sha256": "aa46337b3f8193afe4b00a51b25b4231ac3958333cc280657488509dd8edbd0b"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/xm6_coexist_src/ricoh_hdf_xm6_v2_host.c",
@@ -26328,13 +26578,13 @@
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/xm6_coexist_src/tests/hdf_expected.h",
-      "bytes": 2537,
-      "sha256": "858c360598756771b4fc1e00c7394d62bf6a038e8e2f215cab5d75b4791005b8"
+      "bytes": 4694,
+      "sha256": "8d229263ab30088e694dea9a0134c76e9abfd89e918ac38cb96b69d983ddbe7d"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/xm6_coexist_src/tests/hdf_matrix_cases.h",
-      "bytes": 9290,
-      "sha256": "93f16a18c90d2f616332a2401f24251cd8a75be02a1249ab6aca72ac793e601f"
+      "bytes": 12074,
+      "sha256": "25f4d6e1a9e14a05aa8504b885bfaabaac5f7fc1b697d587aa09e9eb30cc7df7"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/xm6_coexist_src/tests/nikondma_mock.c",
@@ -26348,13 +26598,13 @@
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/xm6_coexist_src/tests/run_dcli_suite.py",
-      "bytes": 7130,
-      "sha256": "fb10fc3adb30d410381c154071492991ce03567eacd7e09e3edf74ce9798d8a5"
+      "bytes": 7274,
+      "sha256": "be22760dfe88bfd73cb20dd294e8651c70128bf0c22f4781e165862e969fedd9"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/xm6_coexist_src/tests/xm6_hdf_nikondma_test.c",
-      "bytes": 7113,
-      "sha256": "90d6f9bccfe54f0c3d62c0433a43906014fa1de18aaa6982f3fcbc5c0c14b382"
+      "bytes": 12728,
+      "sha256": "0965e3d9fd43c961a65a05946b1a6c7eee599c8114d144325f421e2f198055d3"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/xm6_coexist_src/xm6_cycles_port.h",
@@ -26367,9 +26617,19 @@
       "sha256": "5440f55d286e9c171d189f3f264b5fb747933f4bf9d19561f661b8eb7769c154"
     },
     {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/xm6_coexist_src/xm6_z8_target.xml",
+      "bytes": 4967,
+      "sha256": "1584940da7e0191e7552d9717db5133db86d234a5edeed306753c61852f09440"
+    },
+    {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/xm6_coexist_src/z8_elf0_coexist.ld",
       "bytes": 2914,
       "sha256": "90981bb4104116c15f1213734a4acc40cf297203e9517ee795dc956ec985584d"
+    },
+    {
+      "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/xm6_coexist_src/zf_grain_xm6_opt.cpp",
+      "bytes": 69429,
+      "sha256": "d7db315e3c7af02a1a91f9899ad55dd7c26944f49f63d5ce237648a278ab7fe1"
     },
     {
       "path": "research/z8-live/build-tools/livediag/feat-onemov/v71r7-lut-preview/work/xm6_coexist_src/zf_grain_xm6_ref.h",
@@ -52433,8 +52693,8 @@
     },
     {
       "path": "research/z8-live/from-stock-v71r7/README.md",
-      "bytes": 3446,
-      "sha256": "eed81fbf38baae101ae83f9b45c933f3595832bd29239ef252dd544cdc72b7fb"
+      "bytes": 3646,
+      "sha256": "4e03723939b69fb46a6a9b04388eab53ab0c7656335e315d5d32bf173122c79b"
     },
     {
       "path": "research/z8-live/from-stock-v71r7/assets/cardslot_v71r4/build_cardslot.py",
@@ -52498,23 +52758,23 @@
     },
     {
       "path": "research/z8-live/from-stock-v71r7/assets/xm6_elf0/coexist_nikondma/coexist_manifest.json",
-      "bytes": 9981,
-      "sha256": "4f73dac1e9932f47aa5e29e017ac3aaf2d9156473dad55e94c5eba5e8fa60ff9"
+      "bytes": 9983,
+      "sha256": "a4713dea56a72164a0897a91239027f4612405d8ba3c74dd65b046091afd0ee4"
     },
     {
       "path": "research/z8-live/from-stock-v71r7/assets/xm6_elf0/coexist_nikondma/rodata_idm_0x0003bc40.bin",
-      "bytes": 2016,
-      "sha256": "2c70df3b3f3884c6026bf203c14832b2aaeafb0ea9b8f096b6020205d108b2af"
+      "bytes": 1952,
+      "sha256": "82efdff95ab749be5973b3cda7d289eb759809cdd5f0ba22d0ad32fc2e752705"
     },
     {
       "path": "research/z8-live/from-stock-v71r7/assets/xm6_elf0/coexist_nikondma/text_z8fx_0x418c4580.bin",
-      "bytes": 156736,
-      "sha256": "5a1d2771eab00f4e1771fc0556bf50ed239ff0a73eaf89a55c6efb4d190ddcd2"
+      "bytes": 147424,
+      "sha256": "464883ea9c2cd0901e28627a8f5877eb81b763f0ffabce06ac0883cf59d13b89"
     },
     {
       "path": "research/z8-live/from-stock-v71r7/build.py",
-      "bytes": 59587,
-      "sha256": "c95267f19b4abbfc41795a08370c4d5bc1b73c1c789c507b6d91a6ad7b546132"
+      "bytes": 59599,
+      "sha256": "32b36823c697319cb87e9c00fc4b3215800aab9f6b9126baa7d7700f007e3fb9"
     },
     {
       "path": "research/z8-live/from-stock/.gitignore",
@@ -53048,13 +53308,13 @@
     },
     {
       "path": "research/z8-live/nfp-builder/docs/known-issues.md",
-      "bytes": 25356,
-      "sha256": "36716e75cbf742d56bcd4f816488a72e4389a4fd0312ffde304c736cf166df4c"
+      "bytes": 25432,
+      "sha256": "aa4c5fe8f732af0c2f809928b39753415f70da9cf5e8ef8ee8c8ab2bc438616f"
     },
     {
       "path": "research/z8-live/nfp-builder/docs/live-filmsim.md",
-      "bytes": 5721,
-      "sha256": "1b665ddd4d9150caa18fbb5ed190bf3255a653c57b084c85e0bcab36d14d353c"
+      "bytes": 6657,
+      "sha256": "8bb76ae14c6aaf46b72214954536346b170152a287771a17491259b48c748288"
     },
     {
       "path": "research/z8-live/nfp-builder/docs/log-colour-report.en.md",
@@ -53328,8 +53588,8 @@
     },
     {
       "path": "research/z8-live/nfp-builder/patch.py",
-      "bytes": 8365,
-      "sha256": "47d077e9f0d099d909a4958d36ead21862720614b512f999f01185753ac8b3f1"
+      "bytes": 8366,
+      "sha256": "c43232d8f5c78756ba9e1340eeb7006bffde19fd38d3d17e00be5a608fca3f6b"
     },
     {
       "path": "research/z8-live/nfp-builder/requirements.txt",
@@ -53348,8 +53608,8 @@
     },
     {
       "path": "research/z8-live/nfp-builder/resources/gui-catalog.json",
-      "bytes": 61885,
-      "sha256": "a134f3a6bbbe38445e5ff3411181adeaf1933a93c7a879de9511e17acbe2534e"
+      "bytes": 61901,
+      "sha256": "da3376f18eb9250180059d9f864e0028be66bfe82734e5baeb5a52aa82c8a7a8"
     },
     {
       "path": "research/z8-live/nfp-builder/resources/input.json",
@@ -53423,8 +53683,8 @@
     },
     {
       "path": "research/z8-live/nfp-builder/tools/check_repository.py",
-      "bytes": 11395,
-      "sha256": "e6e09dfc28d1a37b735ef0eb15c6cb5f76ce91672cdf8d2f8352848a9f698036"
+      "bytes": 11396,
+      "sha256": "c8e9a9dfaede0167e5fd1bc247ca6f815b2acfdb3325daa3282ac029acc3bbcc"
     },
     {
       "path": "research/z8-live/nfp-builder/tools/compile_units.py",
@@ -53458,8 +53718,8 @@
     },
     {
       "path": "research/z8-live/nfp-builder/verify.py",
-      "bytes": 9542,
-      "sha256": "2fb9d5a740be78deab26222463a1797c565628068d606117cfd9d45203191bc3"
+      "bytes": 9544,
+      "sha256": "98c8a2147701f681f0e843189aa504cd4abf99c5b7adf3d105f3ee0da9c5387a"
     },
     {
       "path": "research/z8-live/nfp-builder/z8anamorphic/__init__.py",
@@ -53763,28 +54023,28 @@
     },
     {
       "path": "research/z8-live/nfp-builder/z8livefilmsim/__init__.py",
-      "bytes": 553,
-      "sha256": "03b67450f8890196d582fa977865a7e9c0dc30c1e48ec7a79ecdc283bc143c13"
+      "bytes": 554,
+      "sha256": "a16f985406867b9d91e407d856b55e949bb48fa56cee1fc68c5b702e28d117e8"
     },
     {
       "path": "research/z8-live/nfp-builder/z8livefilmsim/contract.py",
-      "bytes": 5235,
-      "sha256": "80574260e027aafdb43eadcd6610b32f0eada088b63295628e3a02ea8c7fd762"
+      "bytes": 5255,
+      "sha256": "73dea80f91e923f80e02ac2e42e3a9f0e7574ff607bb746fc16aad06c0638ab5"
     },
     {
       "path": "research/z8-live/nfp-builder/z8livefilmsim/overlay.json",
-      "bytes": 1972,
-      "sha256": "ce3fc8af654b4fb91d38ad1245cf1a9fd035c09cbf824e80bd34745e41683544"
+      "bytes": 1973,
+      "sha256": "4f9c4be45b375e57855d862c6bb4c6f6c427b1a25e537deabe5c0eb7807c78f2"
     },
     {
       "path": "research/z8-live/nfp-builder/z8livefilmsim/overlay.py",
-      "bytes": 7297,
-      "sha256": "dfcbecf907d418eabf7fc72df273091de62d2feac34a19f8dc3bf99d12c9ad48"
+      "bytes": 7327,
+      "sha256": "6ebbbf63a8a3cbfc722b3a178862dbb512c31f1549fefadf2fa768485e1b6014"
     },
     {
       "path": "research/z8-live/nfp-builder/z8livefilmsim/overlay.zlib",
-      "bytes": 1753435,
-      "sha256": "7cfe9387bdff5e9065f053e51399f48b49dac6ea7be8b413562b63ae02740764"
+      "bytes": 1759282,
+      "sha256": "a9cab78a715f8eeb548fa406eb334dabd1d5747a2bfc14d6fdb64dd5bc72e19a"
     },
     {
       "path": "research/z8-live/nfp-builder/z8log/__init__.py",
@@ -54218,8 +54478,8 @@
     },
     {
       "path": "research/z8-live/nfp-builder/z8prores/package.py",
-      "bytes": 6349,
-      "sha256": "67a563c247cdad419e8e27561e9a0a8425e39615b37acb70ca3a15c77bdb8f5e"
+      "bytes": 6350,
+      "sha256": "79ad3cd784a71a92d04d1cc2082399a39cf2e06a962eb74265bf47b54df9586e"
     },
     {
       "path": "research/z8-live/nfp-builder/z8prores/patcher.py",

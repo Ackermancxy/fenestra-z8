@@ -10,7 +10,7 @@
   "adaptation_target": "z8-c311",
   "upstream_repository": "https://github.com/WonderLantern/Fenestra",
   "upstream_commit": "67774849c9dd97cc7127066190528e245ee25650",
-  "qualification": "root core: experimental port; V71.7-r7 (MAIN 362ee2a5, build 0x8394568f): Host ASan+UBSan, 6 ARM64/Unicorn/0-Q-Spill suites, whole-guest QEMU #19-r7/#20-r7, and NFP v0.5.1-compatible CLI/macOS Z8 Patch Builder (17/17 Swift+CLI tests, --self-test) PASS; physical_camera_verified=false pending real Z8 flashing",
+  "qualification": "root core: experimental port; V71.7-r17 (MAIN 9be010ef, build 0x03492697): Host ASan+UBSan 72/72, 0-Q-Spill 1,549 functions, 11/11 ARM64/Unicorn suites (incl. r17_fixes_arm 36/36), CEVA-XM6 dcli.exe 57/57, whole-guest QEMU 72/72 (#19-r17 14/14, #20-r17 17/17, #21-r17 41/41), and NFP v0.5.1-compatible offline overlay verify.py PASS; physical_camera_verified=false pending final real Z8 sign-off",
   "bundled_third_party": [
     {
       "name": "NikonFirmwarePatch",
@@ -24,16 +24,16 @@
       "contents": "unchanged public toolkit archives and relocated GPLv3 patch bundle with reproducible builder; no Nikon firmware"
     },
     {
-      "name": "NikonFirmwarePatch (V71.7-r7 CLI & macOS App compatibility)",
+      "name": "NikonFirmwarePatch (V71.7-r17 CLI & macOS App compatibility)",
       "versions": [
         "v0.5.1"
       ],
       "license": "GPL-3.0-only",
       "location": "research/z8-live/nfp-builder/",
-      "contents": "adapted upstream v0.5.1 (25fefa1) CLI toolkit and macOS Z8 Patch Builder SwiftUI app adding V71.7-r7 live-filmsim overlay and 6 open-source FENESTRA runtime files; no Nikon firmware or ZF_GRAIN.BIN"
+      "contents": "adapted upstream v0.5.1 (25fefa1) CLI toolkit and macOS Z8 Patch Builder SwiftUI app adding V71.7-r17 live-filmsim overlay and 6 open-source FENESTRA runtime files; no Nikon firmware or ZF_GRAIN.BIN"
     }
   ],
-  "development_checkpoint": "v71.7-r7",
-  "checkpoint_date": "2026-11-25",
+  "development_checkpoint": "v71.7-r17",
+  "checkpoint_date": "2026-11-29",
   "build_environment": "Windows host / WSL Linux; macOS archive and delivery copy"
 }

@@ -1,0 +1,17 @@
+Negative Auto
+
+Original module code is licensed under MIT. See LICENSE.
+
+picojpeg 1.1 by Rich Geldreich provides baseline JPEG decoding. The vendored
+files are based on richgel999/picojpeg commit 8ab33a909b4115ace4a952b7ffcb64c350f9298d.
+This copy fixes selected C arithmetic and exposes quantized JPEG coefficients
+for cropping. See vendor/LICENSE-picojpeg and the upstream notices.
+https://github.com/richgel999/picojpeg
+
+The film-density metering and paper response are independent fixed-point
+implementations informed by the documented model in NegPy 0.71.1
+(marcinz606 and contributors, GPL-3.0). No NegPy code is bundled.
+https://github.com/marcinz606/NegPy/blob/95003af8f82a1f9e2fc284b3456f0b4cbff2e667/docs/PIPELINE.md
+
+Build with the Fenestra Z8 SDK. The synthetic workflow test uses Pillow
+to generate JPEG fixtures and the repository's existing .cube parser.
